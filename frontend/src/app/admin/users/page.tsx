@@ -1,0 +1,209 @@
+"use client";
+
+import React, { useState } from "react";
+import { Plus, Shield, Trash2 } from "lucide-react";
+import { useAdminStore, type AdminUser } from "@/components/admin/AdminStoreProvider";
+
+function slugify(s: string) {
+  return s
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-");
+}
+
+export default function AdminUsersPage() {
+  const { users, posts, saveUser, deleteUser } = useAdminStore();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [titleRole, setTitleRole] = useState("Staff Reporter");
+  const [systemRole, setSystemRole] = useState<AdminUser["system_role"]>("author");
+  const [bio, setBio] = useState("");
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !email.trim()) return;
+    saveUser({
+      name: name.trim(),
+      slug: slugify(name),
+      email: email.trim(),
+      role: titleRole.trim() || "Contributor",
+      system_role: systemRole,
+      status: "active",
+      avatar_url:
+        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80",
+      bio: bio.trim() || "Journalist at Sunflower News.",
+    });
+    setName("");
+    setEmail("");
+    setBio("");
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-black text-black sm:text-3xl">
+          Team &amp; Roles
+        </h1>
+        <p className="mt-1 font-ui text-sm text-[#666666]">
+          Manage newsroom journalists, editors, and administrative permissions.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <form
+          onSubmit={handleAdd}
+          className="h-fit space-y-4 border border-[#e5e5e5] bg-white p-6 lg:col-span-4"
+        >
+          <h2 className="border-b border-[#eaeaea] pb-3 font-display text-base font-black text-black">
+            Invite Team Member
+          </h2>
+
+          <div>
+            <label className="mb-1 block font-ui text-xs font-bold uppercase tracking-wider text-black">
+              Full Name *
+            </label>
+            <input
+              required
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Jordan Alvarez"
+              className="h-10 w-full border border-[#d8d8d8] px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block font-ui text-xs font-bold uppercase tracking-wider text-black">
+              Email *
+            </label>
+            <input
+              required
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="jordan@sunflowernews.com"
+              className="h-10 w-full border border-[#d8d8d8] px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
+                Newsroom Title
+              </label>
+              <input
+                type="text"
+                value={titleRole}
+                onChange={(e) => setTitleRole(e.target.value)}
+                className="h-10 w-full border border-[#d8d8d8] px-3 font-ui text-xs outline-none focus:border-[#504bdc]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
+                System Role
+              </label>
+              <select
+                value={systemRole}
+                onChange={(e) => setSystemRole(e.target.value as AdminUser["system_role"])}
+                className="h-10 w-full border border-[#d8d8d8] bg-white px-2.5 font-ui text-xs font-bold uppercase outline-none focus:border-[#504bdc]"
+              >
+                <option value="admin">Admin</option>
+                <option value="editor">Editor</option>
+                <option value="author">Author</option>
+                <option value="reader">Reader</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
+              Short Bio
+            </label>
+            <textarea
+              rows={3}
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              placeholder="Displayed in the Author Bio Box under published stories..."
+              className="w-full border border-[#d8d8d8] p-3 font-ui text-xs outline-none focus:border-[#504bdc]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 bg-black py-2.5 font-ui text-xs font-bold uppercase tracking-widest text-white hover:bg-[#504bdc]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add Member</span>
+          </button>
+        </form>
+
+        <div className="border border-[#e5e5e5] bg-white lg:col-span-8">
+          <div className="divide-y divide-[#eaeaea]">
+            {users.map((u) => {
+              const storyCount = posts.filter((p) => p.author.id === u.id).length;
+              return (
+                <div
+                  key={u.id}
+                  className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-start gap-4">
+                    <img
+                      src={u.avatar_url}
+                      alt={u.name}
+                      className="h-12 w-12 rounded-full object-cover"
+                    />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display text-base font-bold text-black">{u.name}</h3>
+                        <span className="inline-flex items-center gap-1 bg-[#f4f4f4] px-2 py-0.5 font-ui text-[10px] font-bold uppercase tracking-wider text-[#504bdc]">
+                          <Shield className="h-3 w-3" /> {u.system_role}
+                        </span>
+                      </div>
+                      <p className="font-ui text-xs text-[#666666]">
+                        {u.role} · {u.email}
+                      </p>
+                      <p className="mt-1 font-ui text-xs text-[#888888] line-clamp-1">{u.bio}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    <span className="font-ui text-xs font-bold text-black">
+                      {storyCount} {storyCount === 1 ? "story" : "stories"}
+                    </span>
+                    <select
+                      value={u.system_role}
+                      onChange={(e) =>
+                        saveUser({
+                          ...u,
+                          system_role: e.target.value as AdminUser["system_role"],
+                        })
+                      }
+                      className="h-8 cursor-pointer border border-[#dddddd] bg-white px-2 font-ui text-xs font-bold uppercase outline-none"
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="editor">Editor</option>
+                      <option value="author">Author</option>
+                      <option value="reader">Reader</option>
+                    </select>
+                    {users.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => deleteUser(u.id)}
+                        className="cursor-pointer text-[#888888] hover:text-red-600"
+                        title="Remove user"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

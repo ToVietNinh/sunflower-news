@@ -1,0 +1,104 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { clientApiFetch, setStoredToken } from "@/lib/http";
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  name: string;
+  slug: string;
+  role: string;
+  avatar_url: string;
+  bio: string;
+  system_role: "admin" | "editor" | "author" | "reader";
+  status: string;
+}
+
+interface AuthContextValue {
+  user: AuthUser | null;
+  loading: boolean;
+  isStaff: boolean;
+  login: (email: string, password: string) => Promise<AuthUser>;
+  register: (name: string, email: string, password: string) => Promise<AuthUser>;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const res = await clientApiFetch<AuthUser>("/api/v1/auth/me");
+      setUser(res.data);
+    } catch {
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshUser();
+  }, [refreshUser]);
+
+  const login = useCallback(async (email: string, password: string): Promise<AuthUser> => {
+    const res = await clientApiFetch<{ user: AuthUser; token: string }>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    setStoredToken(res.data.token);
+    setUser(res.data.user);
+    return res.data.user;
+  }, []);
+
+  const register = useCallback(
+    async (name: string, email: string, password: string): Promise<AuthUser> => {
+      const res = await clientApiFetch<{ user: AuthUser; token: string }>(
+        "/api/v1/auth/register",
+        {
+          method: "POST",
+          body: JSON.stringify({ name, email, password }),
+        }
+      );
+      setStoredToken(res.data.token);
+      setUser(res.data.user);
+      return res.data.user;
+    },
+    []
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await clientApiFetch("/api/v1/auth/logout", { method: "POST" });
+    } catch {
+      // ignore offline error
+    } finally {
+      setStoredToken(null);
+      setUser(null);
+    }
+  }, []);
+
+  const isStaff =
+    user?.system_role === "admin" ||
+    user?.system_role === "editor" ||
+    user?.system_role === "author";
+
+  return (
+    <AuthContext.Provider
+      value={{ user, loading, isStaff, login, register, logout, refreshUser }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  return ctx;
+}

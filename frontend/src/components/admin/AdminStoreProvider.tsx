@@ -1,0 +1,497 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
+import type { Article, Author, Category, StaticPage } from "@/types/news";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { ApiError, clientApiFetch } from "@/lib/http";
+import { AUTHORS, CATEGORIES, STATIC_PAGES } from "@/lib/mock-data";
+import { getAllArticles } from "@/lib/api";
+
+export type PostStatus = "published" | "draft" | "scheduled";
+
+export interface AdminPost extends Article {
+  status: PostStatus;
+}
+
+export interface AdminUser extends Author {
+  email: string;
+  system_role: "admin" | "editor" | "author" | "reader";
+  status: "active" | "suspended";
+}
+
+export interface AdminSubscriber {
+  id: number;
+  email: string;
+  status: "active" | "unsubscribed";
+  source: string;
+  subscribed_at: string;
+}
+
+export interface AdminAdSlot {
+  slotId: string;
+  name: string;
+  page: "Global" | "Homepage" | "Article" | "Category" | "Search";
+  dimensions: string;
+  provider: "Google AdSense" | "Google Ad Manager" | "Custom HTML";
+  enabled: boolean;
+  code: string;
+}
+
+interface AdminState {
+  posts: AdminPost[];
+  categories: Category[];
+  users: AdminUser[];
+  subscribers: AdminSubscriber[];
+  pages: StaticPage[];
+  adSlots: AdminAdSlot[];
+}
+
+function createFallbackState(): AdminState {
+  return {
+    posts: getAllArticles().map((a) => ({ ...a, status: "published" })),
+    categories: [...CATEGORIES],
+    users: AUTHORS.map((a, idx) => ({
+      ...a,
+      email: `${a.slug.replace(/-/g, ".")}@sunflowernews.com`,
+      system_role: idx === 0 ? "admin" : idx === 1 ? "editor" : "author",
+      status: "active",
+    })),
+    subscribers: [],
+    pages: Object.values(STATIC_PAGES),
+    adSlots: [],
+  };
+}
+
+interface AdminContextValue extends AdminState {
+  hydrated: boolean;
+  loading: boolean;
+  apiConnected: boolean;
+  refreshAll: () => Promise<void>;
+  savePost: (post: Omit<AdminPost, "id"> & { id?: number }) => Promise<AdminPost | null>;
+  deletePost: (id: number) => Promise<void>;
+  updatePostQuick: (id: number, patch: Partial<AdminPost>) => Promise<void>;
+  saveCategory: (cat: Omit<Category, "id" | "post_count"> & { id?: number }) => Promise<void>;
+  deleteCategory: (id: number) => Promise<boolean>;
+  updateAdSlot: (slotId: string, patch: Partial<AdminAdSlot>) => Promise<void>;
+  addSubscriber: (email: string) => Promise<void>;
+  toggleSubscriberStatus: (id: number) => Promise<void>;
+  deleteSubscriber: (id: number) => Promise<void>;
+  saveStaticPage: (page: StaticPage) => Promise<void>;
+  saveUser: (user: Omit<AdminUser, "id"> & { id?: number }) => Promise<void>;
+  deleteUser: (id: number) => Promise<void>;
+  uploadMedia: (file: File) => Promise<string | null>;
+  resetDemoData: () => void;
+  notify: (msg: string, isError?: boolean) => void;
+}
+
+const AdminContext = createContext<AdminContextValue | null>(null);
+
+export function AdminStoreProvider({ children }: { children: React.ReactNode }) {
+  const { user, isStaff } = useAuth();
+  const [state, setState] = useState<AdminState>(createFallbackState);
+  const [hydrated, setHydrated] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [apiConnected, setApiConnected] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; isError: boolean } | null>(null);
+
+  const notify = useCallback((msg: string, isError = false) => {
+    setToast({ msg, isError });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const refreshAll = useCallback(async () => {
+    if (!user || !isStaff) {
+      setHydrated(true);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const [postsRes, catsRes, adsRes, subsRes, pagesRes, usersRes] = await Promise.all([
+        clientApiFetch<AdminPost[]>("/api/v1/admin/posts?limit=100"),
+        clientApiFetch<Category[]>("/api/v1/admin/categories").catch(() => null),
+        clientApiFetch<AdminAdSlot[]>("/api/v1/admin/ads").catch(() => null),
+        clientApiFetch<AdminSubscriber[]>("/api/v1/admin/subscribers").catch(() => null),
+        clientApiFetch<StaticPage[]>("/api/v1/admin/pages").catch(() => null),
+        user.system_role === "admin"
+          ? clientApiFetch<AdminUser[]>("/api/v1/admin/users").catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      setState((prev) => ({
+        posts: postsRes.data ?? prev.posts,
+        categories: catsRes?.data ?? prev.categories,
+        adSlots: adsRes?.data ?? prev.adSlots,
+        subscribers: subsRes?.data ?? prev.subscribers,
+        pages: pagesRes?.data ?? prev.pages,
+        users: usersRes?.data ?? prev.users,
+      }));
+      setApiConnected(true);
+    } catch (err) {
+      setApiConnected(false);
+      if (err instanceof ApiError) {
+        notify(err.message, true);
+      } else {
+        notify("Could not reach Go Backend API — showing fallback data", true);
+      }
+    } finally {
+      setLoading(false);
+      setHydrated(true);
+    }
+  }, [user, isStaff, notify]);
+
+  useEffect(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  const handleApiError = useCallback(
+    (err: unknown, fallbackMsg: string) => {
+      if (err instanceof ApiError) {
+        notify(err.message, true);
+      } else {
+        notify(fallbackMsg, true);
+      }
+    },
+    [notify]
+  );
+
+  const savePost = useCallback(
+    async (input: Omit<AdminPost, "id"> & { id?: number }): Promise<AdminPost | null> => {
+      const payload = {
+        title: input.title,
+        slug: input.slug,
+        excerpt: input.excerpt,
+        content_html: input.content_html,
+        featured_image: input.featured_image,
+        image_caption: input.image_caption,
+        format: input.format,
+        video_duration: input.video_duration || "",
+        video_url: input.video_url || "",
+        status: input.status,
+        is_featured: input.is_featured,
+        is_recommended: input.is_recommended,
+        author_id: input.author.id,
+        category_id: input.category.id,
+        published_at: input.published_at,
+        tags: input.tags.map((t) => t.name),
+      };
+
+      try {
+        const res = input.id
+          ? await clientApiFetch<AdminPost>(`/api/v1/admin/posts/${input.id}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : await clientApiFetch<AdminPost>("/api/v1/admin/posts", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            });
+
+        const saved = res.data;
+        setState((prev) => ({
+          ...prev,
+          posts: input.id
+            ? prev.posts.map((p) => (p.id === input.id ? saved : p))
+            : [saved, ...prev.posts],
+        }));
+        notify(input.id ? "Article updated in MySQL" : "New article saved to MySQL");
+        return saved;
+      } catch (err) {
+        handleApiError(err, "Failed to save article");
+        return null;
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const deletePost = useCallback(
+    async (id: number) => {
+      try {
+        await clientApiFetch(`/api/v1/admin/posts/${id}`, { method: "DELETE" });
+        setState((prev) => ({ ...prev, posts: prev.posts.filter((p) => p.id !== id) }));
+        notify("Article deleted from MySQL");
+      } catch (err) {
+        handleApiError(err, "Failed to delete article");
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const updatePostQuick = useCallback(
+    async (id: number, patch: Partial<AdminPost>) => {
+      const existing = state.posts.find((p) => p.id === id);
+      if (!existing) return;
+      const merged = { ...existing, ...patch };
+      await savePost(merged);
+    },
+    [state.posts, savePost]
+  );
+
+  const saveCategory = useCallback(
+    async (input: Omit<Category, "id" | "post_count"> & { id?: number }) => {
+      try {
+        const res = input.id
+          ? await clientApiFetch<Category>(`/api/v1/admin/categories/${input.id}`, {
+              method: "PUT",
+              body: JSON.stringify(input),
+            })
+          : await clientApiFetch<Category>("/api/v1/admin/categories", {
+              method: "POST",
+              body: JSON.stringify(input),
+            });
+        const saved = res.data;
+        setState((prev) => ({
+          ...prev,
+          categories: input.id
+            ? prev.categories.map((c) => (c.id === input.id ? { ...c, ...saved } : c))
+            : [...prev.categories, saved],
+        }));
+        notify(input.id ? "Category updated in MySQL" : "Category created in MySQL");
+      } catch (err) {
+        handleApiError(err, "Failed to save category");
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const deleteCategory = useCallback(
+    async (id: number): Promise<boolean> => {
+      try {
+        await clientApiFetch(`/api/v1/admin/categories/${id}`, { method: "DELETE" });
+        setState((prev) => ({
+          ...prev,
+          categories: prev.categories.filter((c) => c.id !== id),
+        }));
+        notify("Category deleted from MySQL");
+        return true;
+      } catch (err) {
+        handleApiError(err, "Cannot delete category");
+        return false;
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const updateAdSlot = useCallback(
+    async (slotId: string, patch: Partial<AdminAdSlot>) => {
+      const existing = state.adSlots.find((s) => s.slotId === slotId);
+      if (!existing) return;
+      const next = { ...existing, ...patch };
+      try {
+        await clientApiFetch(`/api/v1/admin/ads/${encodeURIComponent(slotId)}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            provider: next.provider,
+            enabled: next.enabled,
+            code: next.code,
+          }),
+        });
+        setState((prev) => ({
+          ...prev,
+          adSlots: prev.adSlots.map((s) => (s.slotId === slotId ? next : s)),
+        }));
+        notify("Ad slot updated in MySQL");
+      } catch (err) {
+        handleApiError(err, "Failed to update ad slot");
+      }
+    },
+    [state.adSlots, notify, handleApiError]
+  );
+
+  const addSubscriber = useCallback(
+    async (email: string) => {
+      try {
+        await clientApiFetch("/api/v1/admin/subscribers", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+        const listRes = await clientApiFetch<AdminSubscriber[]>("/api/v1/admin/subscribers");
+        setState((prev) => ({ ...prev, subscribers: listRes.data }));
+        notify("Subscriber added to MySQL");
+      } catch (err) {
+        handleApiError(err, "Failed to add subscriber");
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const toggleSubscriberStatus = useCallback(
+    async (id: number) => {
+      try {
+        await clientApiFetch(`/api/v1/admin/subscribers/${id}/toggle`, { method: "PATCH" });
+        setState((prev) => ({
+          ...prev,
+          subscribers: prev.subscribers.map((s) =>
+            s.id === id
+              ? { ...s, status: s.status === "active" ? "unsubscribed" : "active" }
+              : s
+          ),
+        }));
+        notify("Subscriber status updated");
+      } catch (err) {
+        handleApiError(err, "Failed to toggle subscriber status");
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const deleteSubscriber = useCallback(
+    async (id: number) => {
+      try {
+        await clientApiFetch(`/api/v1/admin/subscribers/${id}`, { method: "DELETE" });
+        setState((prev) => ({
+          ...prev,
+          subscribers: prev.subscribers.filter((s) => s.id !== id),
+        }));
+        notify("Subscriber deleted");
+      } catch (err) {
+        handleApiError(err, "Failed to delete subscriber");
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const saveStaticPage = useCallback(
+    async (page: StaticPage) => {
+      try {
+        await clientApiFetch(`/api/v1/admin/pages/${encodeURIComponent(page.slug)}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            title: page.title,
+            subtitle: page.subtitle,
+            content_html: page.content_html,
+          }),
+        });
+        setState((prev) => ({
+          ...prev,
+          pages: prev.pages.map((p) => (p.slug === page.slug ? page : p)),
+        }));
+        notify(`Saved “${page.title}” to MySQL`);
+      } catch (err) {
+        handleApiError(err, "Failed to save static page");
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const saveUser = useCallback(
+    async (input: Omit<AdminUser, "id"> & { id?: number }) => {
+      try {
+        const res = input.id
+          ? await clientApiFetch<AdminUser>(`/api/v1/admin/users/${input.id}`, {
+              method: "PUT",
+              body: JSON.stringify(input),
+            })
+          : await clientApiFetch<AdminUser>("/api/v1/admin/users", {
+              method: "POST",
+              body: JSON.stringify(input),
+            });
+        const saved = res.data;
+        setState((prev) => ({
+          ...prev,
+          users: input.id
+            ? prev.users.map((u) => (u.id === input.id ? { ...u, ...saved } : u))
+            : [...prev.users, saved],
+        }));
+        notify(input.id ? "Team member updated in MySQL" : "Team member added to MySQL");
+      } catch (err) {
+        handleApiError(err, "Failed to save team member");
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const deleteUser = useCallback(
+    async (id: number) => {
+      try {
+        await clientApiFetch(`/api/v1/admin/users/${id}`, { method: "DELETE" });
+        setState((prev) => ({ ...prev, users: prev.users.filter((u) => u.id !== id) }));
+        notify("Team member removed");
+      } catch (err) {
+        handleApiError(err, "Cannot delete team member");
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const uploadMedia = useCallback(
+    async (file: File): Promise<string | null> => {
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        const res = await clientApiFetch<{ url: string; path: string }>(
+          "/api/v1/admin/media/upload",
+          { method: "POST", body: form }
+        );
+        notify("Image uploaded to Go backend");
+        return res.data.url;
+      } catch (err) {
+        handleApiError(err, "Failed to upload image");
+        return null;
+      }
+    },
+    [notify, handleApiError]
+  );
+
+  const resetDemoData = useCallback(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  return (
+    <AdminContext.Provider
+      value={{
+        ...state,
+        hydrated,
+        loading,
+        apiConnected,
+        refreshAll,
+        savePost,
+        deletePost,
+        updatePostQuick,
+        saveCategory,
+        deleteCategory,
+        updateAdSlot,
+        addSubscriber,
+        toggleSubscriberStatus,
+        deleteSubscriber,
+        saveStaticPage,
+        saveUser,
+        deleteUser,
+        uploadMedia,
+        resetDemoData,
+        notify,
+      }}
+    >
+      {children}
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 border px-4 py-3 font-ui text-xs font-semibold shadow-2xl ${
+            toast.isError
+              ? "border-red-300 bg-red-950 text-white"
+              : "border-white/15 bg-black text-white"
+          }`}
+        >
+          {toast.isError ? (
+            <AlertCircle className="h-4 w-4 text-red-400" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 text-[#e4a41e]" />
+          )}
+          <span>{toast.msg}</span>
+        </div>
+      )}
+    </AdminContext.Provider>
+  );
+}
+
+export function useAdminStore() {
+  const ctx = useContext(AdminContext);
+  if (!ctx) throw new Error("useAdminStore must be used inside AdminStoreProvider");
+  return ctx;
+}

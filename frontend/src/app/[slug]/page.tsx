@@ -1,0 +1,346 @@
+import React from "react";
+import Link from "next/link";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { ChevronRight, Clock, Eye, Play } from "lucide-react";
+import { fetchArticleDetail, formatPublishDate, formatViews } from "@/lib/api";
+import { ReadingProgressBar } from "@/components/article/ReadingProgressBar";
+import { StickyShareBar } from "@/components/article/StickyShareBar";
+import { ArticleBodyWithLightbox } from "@/components/article/ArticleBodyWithLightbox";
+import { ViewTracker } from "@/components/article/ViewTracker";
+import { BookmarkButton } from "@/components/shared/BookmarkButton";
+import { ArticleCard } from "@/components/shared/ArticleCard";
+import { AdSlot } from "@/components/shared/AdSlot";
+import { SectionHeader } from "@/components/home/SectionHeader";
+
+export const dynamic = "force-dynamic";
+
+interface ArticlePageProps {
+  params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const data = await fetchArticleDetail(slug);
+  if (!data) return { title: "Article Not Found" };
+
+  return {
+    title: data.article.title,
+    description: data.article.excerpt,
+    openGraph: {
+      type: "article",
+      title: data.article.title,
+      description: data.article.excerpt,
+      publishedTime: data.article.published_at,
+      authors: [data.article.author.name],
+      images: [{ url: data.article.featured_image }],
+    },
+  };
+}
+
+/** Splits article HTML roughly in half (right before the second <h2>) so an In-Article ad can sit naturally inside long-form reading flow. */
+function splitArticleHtmlForAd(html: string): [string, string] {
+  const matches = [...html.matchAll(/<h2\b/gi)];
+  if (matches.length >= 2 && matches[1].index !== undefined) {
+    return [html.slice(0, matches[1].index), html.slice(matches[1].index)];
+  }
+  return [html, ""];
+}
+
+export default async function ArticleDetailPage({ params }: ArticlePageProps) {
+  const { slug } = await params;
+  const data = await fetchArticleDetail(slug);
+
+  if (!data) {
+    notFound();
+  }
+
+  const { article, related, trending } = data;
+  const [firstHalfHtml, secondHalfHtml] = splitArticleHtmlForAd(article.content_html);
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "NewsArticle",
+    headline: article.title,
+    description: article.excerpt,
+    image: [article.featured_image],
+    datePublished: article.published_at,
+    author: {
+      "@type": "Person",
+      name: article.author.name,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "Sunflower News",
+    },
+  };
+
+  return (
+    <>
+      <ViewTracker slug={article.slug} />
+      <ReadingProgressBar />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
+      <article className="bg-white">
+        {/* TOP LEADERBOARD AD SLOT */}
+        <div className="border-b border-[#eaeaea] bg-[#fafafa] py-4">
+          <div className="container-editorial">
+            <AdSlot slotId="article-top-leaderboard" variant="leaderboard" />
+          </div>
+        </div>
+
+        {/* ROW 1: SPLIT HERO HEADER (6-6) */}
+        <header className="border-b border-[#eaeaea] bg-[#fafafa] py-8 lg:py-12">
+          <div className="container-editorial">
+            <nav
+              aria-label="Breadcrumb"
+              className="mb-6 flex flex-wrap items-center gap-1.5 font-ui text-xs text-[#777777]"
+            >
+              <Link href="/" className="hover:text-[#504bdc]">
+                Home
+              </Link>
+              <ChevronRight className="h-3.5 w-3.5" />
+              <Link
+                href={`/category/${article.category.slug}`}
+                className="font-semibold text-[#504bdc] hover:text-black"
+              >
+                {article.category.name}
+              </Link>
+            </nav>
+
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+              {/* Left 6 Cols */}
+              <div className="lg:col-span-6">
+                <div className="mb-3 flex flex-wrap items-center gap-2.5">
+                  <Link
+                    href={`/category/${article.category.slug}`}
+                    className="font-ui text-xs font-bold uppercase tracking-widest text-[#504bdc] hover:text-black"
+                  >
+                    {article.category.name}
+                  </Link>
+                  {article.format === "video" && (
+                    <span className="inline-flex items-center gap-1 bg-black px-2.5 py-0.5 font-ui text-[11px] font-bold uppercase tracking-wider text-[#e4a41e]">
+                      <Play className="h-3 w-3 fill-current" /> Video {article.video_duration}
+                    </span>
+                  )}
+                </div>
+
+                <h1 className="font-display text-3xl font-black leading-[1.16] tracking-tight text-black sm:text-4xl lg:text-[44px]">
+                  {article.title}
+                </h1>
+
+                <p className="mt-4 font-serif text-base leading-[1.75] text-[#444444] sm:text-lg">
+                  {article.excerpt}
+                </p>
+
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e5e5] pt-5">
+                  <div className="flex items-center gap-3">
+                    <Link href={`/author/${article.author.slug}`}>
+                      <img
+                        src={article.author.avatar_url}
+                        alt={article.author.name}
+                        className="h-11 w-11 rounded-full object-cover"
+                      />
+                    </Link>
+                    <div>
+                      <Link
+                        href={`/author/${article.author.slug}`}
+                        className="font-display text-sm font-bold text-black hover:text-[#504bdc]"
+                      >
+                        {article.author.name}
+                      </Link>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 font-ui text-xs text-[#777777]">
+                        <span>{formatPublishDate(article.published_at)}</span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3" /> {article.reading_time_min} min read
+                        </span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Eye className="h-3 w-3" /> {formatViews(article.view_count)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <BookmarkButton
+                    articleId={article.id}
+                    articleTitle={article.title}
+                    showLabel
+                  />
+                </div>
+              </div>
+
+              {/* Right 6 Cols */}
+              <div className="lg:col-span-6">
+                <figure>
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#eaeaea]">
+                    <img
+                      src={article.featured_image}
+                      alt={article.title}
+                      className="h-full w-full object-cover"
+                    />
+                    {article.format === "video" && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/35">
+                        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#e4a41e] text-black shadow-2xl">
+                          <Play className="ml-1 h-7 w-7 fill-current" />
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {article.image_caption && (
+                    <figcaption className="mt-2.5 border-l-2 border-[#e4a41e] pl-3 font-ui text-xs text-[#777777]">
+                      {article.image_caption}
+                    </figcaption>
+                  )}
+                </figure>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* ROW 2: 3-COLUMN EDITORIAL BODY WITH IN-ARTICLE & STICKY SIDEBAR ADS */}
+        <section className="py-10 lg:py-14">
+          <div className="container-editorial">
+            <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-10">
+              {/* Left Sticky Vertical Share Column */}
+              <aside className="order-2 lg:order-1 lg:col-span-2">
+                <StickyShareBar title={article.title} slug={article.slug} />
+              </aside>
+
+              {/* Center Reading Column */}
+              <div className="order-1 lg:order-2 lg:col-span-7">
+                <ArticleBodyWithLightbox html={firstHalfHtml} />
+
+                {/* MID-CONTENT IN-ARTICLE AD SLOT */}
+                {secondHalfHtml && (
+                  <div className="my-8 border-y border-[#eaeaea] bg-[#fafafa] px-4 py-6">
+                    <AdSlot slotId="article-in-content-mid" variant="in-article" />
+                  </div>
+                )}
+
+                {secondHalfHtml && <ArticleBodyWithLightbox html={secondHalfHtml} />}
+
+                {/* END-OF-ARTICLE AD SLOT */}
+                <div className="mt-8 border-y border-[#eaeaea] bg-[#fafafa] px-4 py-6">
+                  <AdSlot slotId="article-after-content" variant="in-article" />
+                </div>
+
+                {/* Tags Row */}
+                {article.tags.length > 0 && (
+                  <div className="mt-8 flex flex-wrap items-center gap-2 pt-2">
+                    <span className="mr-2 font-ui text-xs font-bold uppercase tracking-widest text-[#777777]">
+                      Topics:
+                    </span>
+                    {article.tags.map((tag) => (
+                      <Link
+                        key={tag.slug}
+                        href={`/tag/${tag.slug}`}
+                        className="border border-[#eaeaea] bg-[#f4f4f4] px-3 py-1 font-ui text-xs font-semibold text-black transition-colors hover:border-[#504bdc] hover:bg-[#504bdc] hover:text-white"
+                      >
+                        #{tag.name}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {/* Author Bio Box */}
+                <div className="mt-10 flex flex-col gap-5 border-l-4 border-[#504bdc] bg-[#f4f4f4] p-6 sm:flex-row sm:items-start">
+                  <Link href={`/author/${article.author.slug}`} className="shrink-0">
+                    <img
+                      src={article.author.avatar_url}
+                      alt={article.author.name}
+                      className="h-20 w-20 rounded-full object-cover"
+                    />
+                  </Link>
+                  <div>
+                    <span className="font-ui text-[11px] font-bold uppercase tracking-widest text-[#504bdc]">
+                      {article.author.role}
+                    </span>
+                    <h3 className="mt-0.5 font-display text-xl font-black text-black">
+                      <Link
+                        href={`/author/${article.author.slug}`}
+                        className="hover:text-[#504bdc]"
+                      >
+                        {article.author.name}
+                      </Link>
+                    </h3>
+                    <p className="mt-2 font-serif text-sm leading-[1.7] text-[#444444]">
+                      {article.author.bio}
+                    </p>
+                    <Link
+                      href={`/author/${article.author.slug}`}
+                      className="mt-3 inline-block font-ui text-xs font-bold uppercase tracking-wider text-black underline underline-offset-4 hover:text-[#504bdc]"
+                    >
+                      All stories by {article.author.name} →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Sidebar: Top 300x250 Ad + Trending Now + Sticky 300x600 Ad */}
+              <aside className="order-3 lg:col-span-3">
+                <div className="space-y-8">
+                  {/* Top Sidebar Rectangle Ad */}
+                  <AdSlot slotId="article-sidebar-top" variant="rectangle" />
+
+                  {/* Trending Numbered List */}
+                  <div className="border-t-2 border-black pt-4">
+                    <h3 className="font-display text-base font-black uppercase tracking-wider text-black">
+                      Trending Now
+                    </h3>
+                    <div className="mt-4 divide-y divide-[#eaeaea]">
+                      {trending.map((item, idx) => (
+                        <Link
+                          key={item.id}
+                          href={`/${item.slug}`}
+                          className="group flex items-start gap-3.5 py-3.5 first:pt-1"
+                        >
+                          <span className="font-display text-2xl font-black leading-none text-[#e4a41e]">
+                            {String(idx + 1).padStart(2, "0")}
+                          </span>
+                          <div>
+                            <span className="font-ui text-[11px] font-bold uppercase tracking-wider text-[#504bdc]">
+                              {item.category.name}
+                            </span>
+                            <h4 className="mt-0.5 font-display text-sm font-bold leading-snug text-black transition-colors group-hover:text-[#504bdc] line-clamp-2">
+                              {item.title}
+                            </h4>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Sticky Half-Page 300x600 Skyscraper Ad */}
+                  <div className="lg:sticky lg:top-24">
+                    <AdSlot slotId="article-sidebar-sticky" variant="halfpage" />
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        {/* ROW 3: FULL-WIDTH RELATED STORIES */}
+        <section className="border-t border-[#eaeaea] bg-[#fafafa] py-12 lg:py-16">
+          <div className="container-editorial">
+            <SectionHeader
+              title={`More from ${article.category.name}`}
+              href={`/category/${article.category.slug}`}
+              linkLabel="Explore section"
+            />
+            <div className="grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-4">
+              {related.map((rel) => (
+                <ArticleCard key={rel.id} article={rel} variant="standard" />
+              ))}
+            </div>
+          </div>
+        </section>
+      </article>
+    </>
+  );
+}
