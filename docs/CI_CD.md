@@ -5,13 +5,15 @@ Dự án sử dụng 1 workflow thống nhất **CI/CD** (`.github/workflows/ci-
 1. **CI** (chạy trên cả `push` và `pull_request`):
    - `backend`: `go mod verify`, `go vet`, `go test -race -v ./...`, build binary `./cmd/api` và `./cmd/seed`.
    - `frontend`: `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
-   - `docker-check` (chỉ chạy trên `pull_request`): kiểm tra `docker compose config` và build thử image `backend` + `frontend` (không push).
-2. **CD** (tự động chạy tiếp ngay sau khi `backend` + `frontend` pass trên `push` vào `master` / `main`):
-   - `publish`: Kiểm tra `docker compose config`, build và push 2 Docker image lên **GitHub Container Registry (GHCR)**:
+2. **Docker Build & Push (`docker`)** (chạy sau khi `backend` + `frontend` pass):
+   - Kiểm tra `docker compose config` và build 2 Docker image (`backend`, `frontend`).
+   - Trên `pull_request`: chỉ build kiểm tra (`push: false`).
+   - Trên `push` vào `master` / `main` (hoặc chạy tay): push lên **GitHub Container Registry (GHCR)**:
      - `ghcr.io/<owner>/sunflower-news-backend:latest` và `:sha-<7chars>`
      - `ghcr.io/<owner>/sunflower-news-frontend:latest` và `:sha-<7chars>`
-   - `deploy`: SSH lên VPS, upload `docker-compose.prod.yml`, pull image mới nhất và khởi chạy lại container.
-     - Nếu chưa cấu hình VPS secrets, bước này sẽ tự động bỏ qua (skip) mà không làm fail workflow.
+3. **Deploy (`deploy`)** (chạy sau `docker` trên `push` vào `master` / `main`):
+   - SSH lên VPS, upload `docker-compose.prod.yml`, pull image mới nhất và khởi chạy lại container.
+   - Nếu chưa cấu hình VPS secrets, bước này sẽ tự động bỏ qua (skip) mà không làm fail workflow.
 
 ---
 
