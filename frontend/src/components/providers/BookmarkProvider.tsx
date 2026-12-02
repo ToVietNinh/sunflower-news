@@ -26,19 +26,22 @@ export function BookmarkProvider({ children }: { children: React.ReactNode }) {
 
   // Hydrate initial bookmarks from localStorage
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setBookmarkedIds(parsed.filter((n): n is number => typeof n === "number"));
+    const timer = setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setBookmarkedIds(parsed.filter((n): n is number => typeof n === "number"));
+          }
         }
+      } catch {
+        // Ignore storage errors
+      } finally {
+        setHydrated(true);
       }
-    } catch {
-      // Ignore storage errors
-    } finally {
-      setHydrated(true);
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   // When authenticated with Go backend, sync local bookmarks with MySQL

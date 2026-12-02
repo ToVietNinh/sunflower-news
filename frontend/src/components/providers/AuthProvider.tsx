@@ -43,8 +43,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refreshUser();
-  }, [refreshUser]);
+    let cancelled = false;
+    const loadUser = async () => {
+      try {
+        const res = await clientApiFetch<AuthUser>("/api/v1/auth/me");
+        if (!cancelled) setUser(res.data);
+      } catch {
+        if (!cancelled) setUser(null);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void loadUser();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const login = useCallback(async (email: string, password: string): Promise<AuthUser> => {
     const res = await clientApiFetch<{ user: AuthUser; token: string }>("/api/v1/auth/login", {

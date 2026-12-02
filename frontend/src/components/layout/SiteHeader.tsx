@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,12 +25,27 @@ interface SiteHeaderProps {
   allArticles: Article[];
 }
 
+const DEFAULT_TODAY_LABEL = "Wednesday, November 25, 2026";
+const emptySubscribe = () => () => {};
+function getTodayLabel() {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date());
+}
+
 export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
   const router = useRouter();
   const { user, isStaff, logout } = useAuth();
   const { bookmarkedIds, hydrated } = useBookmarks();
 
-  const [todayLabel, setTodayLabel] = useState("Wednesday, November 25, 2026");
+  const todayLabel = useSyncExternalStore(
+    emptySubscribe,
+    getTodayLabel,
+    () => DEFAULT_TODAY_LABEL
+  );
   const [scrolled, setScrolled] = useState(false);
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -38,12 +53,14 @@ export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [remoteSearchResults, setRemoteSearchResults] = useState<Article[] | null>(null);
+  const [remoteSearchState, setRemoteSearchState] = useState<{
+    query: string;
+    results: Article[];
+  } | null>(null);
 
   useEffect(() => {
     const q = searchQuery.trim();
     if (!searchOpen || !q) {
-      setRemoteSearchResults(null);
       return;
     }
     let cancelled = false;
@@ -53,10 +70,10 @@ export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
           `/api/v1/search?q=${encodeURIComponent(q)}&limit=6`
         );
         if (!cancelled && Array.isArray(res.data)) {
-          setRemoteSearchResults(res.data);
+          setRemoteSearchState({ query: q.toLowerCase(), results: res.data });
         }
       } catch {
-        if (!cancelled) setRemoteSearchResults(null);
+        if (!cancelled) setRemoteSearchState(null);
       }
     }, 220);
     return () => {
@@ -64,17 +81,6 @@ export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
       clearTimeout(timer);
     };
   }, [searchOpen, searchQuery]);
-
-  useEffect(() => {
-    setTodayLabel(
-      new Intl.DateTimeFormat("en-US", {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      }).format(new Date())
-    );
-  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 44);
@@ -106,7 +112,9 @@ export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
 
   const liveSearchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (q && remoteSearchResults !== null) return remoteSearchResults;
+    if (searchOpen && q && remoteSearchState?.query === q) {
+      return remoteSearchState.results;
+    }
     if (!q) return allArticles.slice(0, 4);
     return allArticles
       .filter(
@@ -117,7 +125,7 @@ export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
           a.author.name.toLowerCase().includes(q)
       )
       .slice(0, 6);
-  }, [searchQuery, allArticles, remoteSearchResults]);
+  }, [searchOpen, searchQuery, allArticles, remoteSearchState]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

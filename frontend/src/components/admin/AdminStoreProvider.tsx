@@ -147,7 +147,10 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
   }, [user, isStaff, notify]);
 
   useEffect(() => {
-    void refreshAll();
+    const timer = setTimeout(() => {
+      void refreshAll();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [refreshAll]);
 
   const handleApiError = useCallback(
