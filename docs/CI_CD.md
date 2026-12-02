@@ -1,13 +1,13 @@
 # Hướng dẫn CI/CD (GitHub Actions + GHCR + VPS)
 
-Dự án sử dụng 2 workflow GitHub Actions:
+Dự án sử dụng 1 workflow thống nhất **CI/CD** (`.github/workflows/ci-cd.yml`), tự động chạy khi `push` hoặc tạo `pull_request` vào `master` / `main` (và hỗ trợ chạy tay qua `workflow_dispatch`):
 
-1. **CI** (`.github/workflows/ci.yml`): Chạy khi `push` hoặc tạo `pull_request` vào `master` / `main`.
+1. **CI** (chạy trên cả `push` và `pull_request`):
    - `backend`: `go mod verify`, `go vet`, `go test -race -v ./...`, build binary `./cmd/api` và `./cmd/seed`.
    - `frontend`: `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
-   - `docker`: kiểm tra `docker compose config` và build thử image `backend` + `frontend` (không push).
-2. **CD** (`.github/workflows/cd.yml`): Tự động chạy ngay sau khi **CI** trên `master` / `main` thành công (hoặc chạy tay qua `workflow_dispatch`).
-   - `publish`: Build và push 2 Docker image lên **GitHub Container Registry (GHCR)**:
+   - `docker-check` (chỉ chạy trên `pull_request`): kiểm tra `docker compose config` và build thử image `backend` + `frontend` (không push).
+2. **CD** (tự động chạy tiếp ngay sau khi `backend` + `frontend` pass trên `push` vào `master` / `main`):
+   - `publish`: Kiểm tra `docker compose config`, build và push 2 Docker image lên **GitHub Container Registry (GHCR)**:
      - `ghcr.io/<owner>/sunflower-news-backend:latest` và `:sha-<7chars>`
      - `ghcr.io/<owner>/sunflower-news-frontend:latest` và `:sha-<7chars>`
    - `deploy`: SSH lên VPS, upload `docker-compose.prod.yml`, pull image mới nhất và khởi chạy lại container.
