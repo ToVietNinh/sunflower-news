@@ -1,6 +1,5 @@
-export const PUBLIC_API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
-).replace(/\/$/, "");
+// Empty string uses the same-origin Next.js runtime proxy (/api/v1/* -> NEXT_INTERNAL_API_URL).
+export const PUBLIC_API_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
 export const INTERNAL_API_URL = (
   process.env.NEXT_INTERNAL_API_URL ||

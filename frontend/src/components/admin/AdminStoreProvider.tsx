@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import type { Article, Author, Category, StaticPage } from "@/types/news";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { ApiError, clientApiFetch } from "@/lib/http";
+import { ApiError, PUBLIC_API_URL, clientApiFetch } from "@/lib/http";
 import { AUTHORS, CATEGORIES, STATIC_PAGES } from "@/lib/mock-data";
 import { getAllArticles } from "@/lib/api";
 
@@ -433,7 +433,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           { method: "POST", body: form }
         );
         notify("Image uploaded to Go backend");
-        return res.data.url;
+        return PUBLIC_API_URL ? res.data.url : res.data.path;
       } catch (err) {
         handleApiError(err, "Failed to upload image");
         return null;

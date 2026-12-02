@@ -106,7 +106,7 @@ jobs:
           - service: backend
             build-args: ""
           - service: frontend
-            build-args: NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL || 'http://localhost:8080' }}
+            build-args: NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

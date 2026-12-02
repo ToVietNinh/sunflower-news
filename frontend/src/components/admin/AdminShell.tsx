@@ -58,7 +58,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         setLoginError(err.message);
       } else {
         setLoginError(
-          "Cannot connect to Go Backend API (http://localhost:8080). Start MySQL & Go API first."
+          "Cannot connect to Go Backend API. Check that MySQL & Go API containers are running."
         );
       }
     } finally {
