@@ -1,0 +1,87 @@
+package config
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strings"
+)
+
+type Config struct {
+	Port               string
+	Env                string
+	PublicURL          string
+	CORSAllowedOrigins []string
+	DBDSN              string
+	JWTSecret          string
+	AutoMigrate        bool
+	AutoSeed           bool
+	UploadDir          string
+}
+
+// Load reads environment variables, loading backend/.env first and falling back to ../.env (project root).
+func Load() Config {
+	loadDotEnv(".env")
+	loadDotEnv("../.env")
+
+	originsRaw := getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+	var origins []string
+	for _, o := range strings.Split(originsRaw, ",") {
+		if trimmed := strings.TrimSpace(o); trimmed != "" {
+			origins = append(origins, trimmed)
+		}
+	}
+
+	defaultDSN := fmt.Sprintf(
+		"%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local&multiStatements=true",
+		getEnv("MYSQL_USER", "sunflower"),
+		getEnv("MYSQL_PASSWORD", "sunflower123"),
+		getEnv("MYSQL_HOST", "127.0.0.1"),
+		getEnv("MYSQL_HOST_PORT", "3307"),
+		getEnv("MYSQL_DATABASE", "sunflower_news"),
+	)
+
+	return Config{
+		Port:               getEnv("APP_PORT", "8080"),
+		Env:                getEnv("APP_ENV", "development"),
+		PublicURL:          strings.TrimRight(getEnv("APP_PUBLIC_URL", "http://localhost:8080"), "/"),
+		CORSAllowedOrigins: origins,
+		DBDSN:              getEnv("DB_DSN", defaultDSN),
+		JWTSecret:          getEnv("JWT_SECRET", "sunflower-news-dev-secret-change-in-production"),
+		AutoMigrate:        strings.EqualFold(getEnv("AUTO_MIGRATE", "true"), "true"),
+		AutoSeed:           strings.EqualFold(getEnv("AUTO_SEED", "true"), "true"),
+		UploadDir:          getEnv("UPLOAD_DIR", "./uploads"),
+	}
+}
+
+func getEnv(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func loadDotEnv(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		idx := strings.IndexByte(line, '=')
+		if idx <= 0 {
+			continue
+		}
+		k := strings.TrimSpace(line[:idx])
+		v := strings.Trim(strings.TrimSpace(line[idx+1:]), `"'`)
+		if _, exists := os.LookupEnv(k); !exists {
+			_ = os.Setenv(k, v)
+		}
+	}
+}

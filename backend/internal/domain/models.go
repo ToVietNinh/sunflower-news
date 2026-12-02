@@ -1,0 +1,138 @@
+package domain
+
+import "time"
+
+type Author struct {
+	ID           uint64    `db:"id" json:"id"`
+	Email        string    `db:"email" json:"email,omitempty"`
+	PasswordHash string    `db:"password_hash" json:"-"`
+	Name         string    `db:"name" json:"name"`
+	Slug         string    `db:"slug" json:"slug"`
+	Role         string    `db:"newsroom_role" json:"role"`
+	AvatarURL    string    `db:"avatar_url" json:"avatar_url"`
+	Bio          string    `db:"bio" json:"bio"`
+	Twitter      string    `db:"twitter_url" json:"twitter,omitempty"`
+	LinkedIn     string    `db:"linkedin_url" json:"linkedin,omitempty"`
+	SystemRole   string    `db:"system_role" json:"system_role,omitempty"`
+	Status       string    `db:"status" json:"status,omitempty"`
+	CreatedAt    time.Time `db:"created_at" json:"created_at,omitempty"`
+}
+
+type Category struct {
+	ID          uint64  `db:"id" json:"id"`
+	Name        string  `db:"name" json:"name"`
+	Slug        string  `db:"slug" json:"slug"`
+	Description string  `db:"description" json:"description"`
+	ParentID    *uint64 `db:"parent_id" json:"parent_id,omitempty"`
+	PostCount   int     `db:"post_count" json:"post_count"`
+	SortOrder   int     `db:"sort_order" json:"sort_order"`
+	ShowInNav   bool    `db:"show_in_nav" json:"show_in_nav"`
+	ShowOnHome  bool    `db:"show_on_home" json:"show_on_home"`
+}
+
+type Tag struct {
+	ID   uint64 `db:"id" json:"id"`
+	Name string `db:"name" json:"name"`
+	Slug string `db:"slug" json:"slug"`
+}
+
+type Article struct {
+	ID             uint64    `db:"id" json:"id"`
+	Title          string    `db:"title" json:"title"`
+	Slug           string    `db:"slug" json:"slug"`
+	Excerpt        string    `db:"excerpt" json:"excerpt"`
+	ContentHTML    string    `db:"content_html" json:"content_html"`
+	ContentPlain   string    `db:"content_plain" json:"-"`
+	FeaturedImage  string    `db:"featured_image" json:"featured_image"`
+	ImageCaption   string    `db:"image_caption" json:"image_caption"`
+	Format         string    `db:"format" json:"format"`
+	VideoDuration  string    `db:"video_duration" json:"video_duration,omitempty"`
+	VideoURL       string    `db:"video_url" json:"video_url,omitempty"`
+	Status         string    `db:"status" json:"status"`
+	IsFeatured     bool      `db:"is_featured" json:"is_featured"`
+	IsRecommended  bool      `db:"is_recommended" json:"is_recommended"`
+	IsExclusive    bool      `db:"-" json:"is_exclusive"`
+	ViewCount      uint64    `db:"view_count" json:"view_count"`
+	FavoriteCount  uint64    `db:"favorite_count" json:"favorite_count"`
+	ReadingTimeMin int       `db:"reading_time_min" json:"reading_time_min"`
+	AuthorID       uint64    `db:"author_id" json:"-"`
+	CategoryID     uint64    `db:"category_id" json:"-"`
+	PublishedAt    time.Time `db:"published_at" json:"published_at"`
+	Author         Author    `db:"-" json:"author"`
+	Category       Category  `db:"-" json:"category"`
+	Tags           []Tag     `db:"-" json:"tags"`
+}
+
+type TopAuthorStats struct {
+	Author         Author   `json:"author"`
+	Rank           int      `json:"rank"`
+	TotalFavorites uint64   `json:"total_favorites"`
+	TotalViews     uint64   `json:"total_views"`
+	ArticleCount   int      `json:"article_count"`
+	TopArticle     *Article `json:"top_article"`
+	ArticleIDs     []uint64 `json:"article_ids"`
+	Beats          []string `json:"beats"`
+}
+
+type Subscriber struct {
+	ID           uint64    `db:"id" json:"id"`
+	Email        string    `db:"email" json:"email"`
+	Status       string    `db:"status" json:"status"`
+	Source       string    `db:"source" json:"source"`
+	SubscribedAt time.Time `db:"subscribed_at" json:"subscribed_at"`
+}
+
+type StaticPage struct {
+	Slug        string    `db:"slug" json:"slug"`
+	Title       string    `db:"title" json:"title"`
+	Subtitle    string    `db:"subtitle" json:"subtitle"`
+	ContentHTML string    `db:"content_html" json:"content_html"`
+	UpdatedAt   time.Time `db:"updated_at" json:"updated_at"`
+}
+
+type ContactMessage struct {
+	ID        uint64    `db:"id" json:"id"`
+	Name      string    `db:"name" json:"name"`
+	Email     string    `db:"email" json:"email"`
+	Subject   string    `db:"subject" json:"subject"`
+	Message   string    `db:"message" json:"message"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
+}
+
+type AdSlot struct {
+	SlotID     string    `db:"slot_id" json:"slotId"`
+	Name       string    `db:"name" json:"name"`
+	Page       string    `db:"page" json:"page"`
+	Dimensions string    `db:"dimensions" json:"dimensions"`
+	Provider   string    `db:"provider" json:"provider"`
+	Enabled    bool      `db:"enabled" json:"enabled"`
+	Code       string    `db:"code" json:"code"`
+	UpdatedAt  time.Time `db:"updated_at" json:"updated_at"`
+}
+
+type HomePageData struct {
+	HeroFeatured *Article         `json:"hero_featured"`
+	Latest       []Article        `json:"latest"`
+	Recommended  []Article        `json:"recommended"`
+	LocalNews    []Article        `json:"local_news"`
+	Education    []Article        `json:"education"`
+	Innovation   []Article        `json:"innovation"`
+	LatestVideos []Article        `json:"latest_videos"`
+	FoodTravel   []Article        `json:"food_travel"`
+	Trending     []Article        `json:"trending"`
+	Categories   []Category       `json:"categories"`
+	TopAuthors   []TopAuthorStats `json:"top_authors"`
+}
+
+type AdminStats struct {
+	TotalPosts        int    `json:"total_posts"`
+	PublishedPosts    int    `json:"published_posts"`
+	DraftPosts        int    `json:"draft_posts"`
+	ScheduledPosts    int    `json:"scheduled_posts"`
+	TotalViews        uint64 `json:"total_views"`
+	TotalFavorites    uint64 `json:"total_favorites"`
+	ActiveSubscribers int    `json:"active_subscribers"`
+	TotalSubscribers  int    `json:"total_subscribers"`
+	ActiveAdSlots     int    `json:"active_ad_slots"`
+	TotalAdSlots      int    `json:"total_ad_slots"`
+}
