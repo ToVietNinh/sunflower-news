@@ -92,3 +92,4 @@ volumes:
   mysql_data:
     name: sunflower_mysql_data
   backend_uploads:
+    name: sunflower_backend_uploads

@@ -26,7 +26,6 @@ services:
 
   backend:
     image: ghcr.io/${GHCR_OWNER:-tovietninh}/sunflower-news-backend:${IMAGE_TAG:-latest}
-    pull_policy: always
     container_name: sunflower-backend
     restart: unless-stopped
     ports:
@@ -51,7 +50,6 @@ services:
 
   frontend:
     image: ghcr.io/${GHCR_OWNER:-tovietninh}/sunflower-news-frontend:${IMAGE_TAG:-latest}
-    pull_policy: always
     container_name: sunflower-frontend
     restart: unless-stopped
     ports:
