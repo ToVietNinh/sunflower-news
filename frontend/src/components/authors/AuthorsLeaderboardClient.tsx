@@ -3,13 +3,12 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Award, Bookmark, Eye, FileText, Heart } from "lucide-react";
-import type { Article, Category, TopAuthorStats } from "@/types/news";
+import type { Category, TopAuthorStats } from "@/types/news";
 import { useBookmarks } from "@/components/providers/BookmarkProvider";
 import { formatViews } from "@/lib/api";
 
 interface AuthorsLeaderboardClientProps {
   authors: TopAuthorStats[];
-  allArticles: Article[];
   categories: Category[];
 }
 
@@ -17,7 +16,6 @@ type SortKey = "favorites" | "views" | "articles";
 
 export function AuthorsLeaderboardClient({
   authors,
-  allArticles,
   categories,
 }: AuthorsLeaderboardClientProps) {
   const { bookmarkedIds, hydrated } = useBookmarks();
@@ -34,16 +32,10 @@ export function AuthorsLeaderboardClient({
       const userSaved = hydrated
         ? entry.article_ids.filter((id) => bookmarkedIds.includes(id)).length
         : 0;
-      const topTwo = allArticles
-        .filter((a) => a.author.id === entry.author.id)
-        .sort((a, b) => (b.favorite_count ?? 0) - (a.favorite_count ?? 0))
-        .slice(0, 2);
-
       return {
         ...entry,
-        live_favorites: entry.total_favorites + userSaved,
         user_saved: userSaved,
-        top_two: topTwo,
+        top_two: entry.top_articles,
       };
     });
 
@@ -51,10 +43,10 @@ export function AuthorsLeaderboardClient({
       .sort((a, b) => {
         if (sortBy === "views") return b.total_views - a.total_views;
         if (sortBy === "articles") return b.article_count - a.article_count;
-        return b.live_favorites - a.live_favorites;
+        return b.total_favorites - a.total_favorites;
       })
       .map((item, idx) => ({ ...item, displayRank: idx + 1 }));
-  }, [authors, allArticles, selectedBeat, sortBy, bookmarkedIds, hydrated]);
+  }, [authors, selectedBeat, sortBy, bookmarkedIds, hydrated]);
 
   return (
     <div className="space-y-10">
@@ -175,7 +167,7 @@ export function AuthorsLeaderboardClient({
                   <div className="flex flex-wrap items-center gap-5">
                     <div className="flex items-center gap-1.5 font-display text-lg font-black text-black">
                       <Heart className="h-4 w-4 fill-[#e4a41e] text-[#e4a41e]" />
-                      <span>{entry.live_favorites.toLocaleString()}</span>
+                      <span>{entry.total_favorites.toLocaleString()}</span>
                       <span className="font-ui text-xs font-medium text-[#777777]">
                         favorites
                       </span>

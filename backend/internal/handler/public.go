@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -48,89 +49,87 @@ func (h *PublicHandler) GetHome(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	allPublished, _, err := h.repo.ListPosts(ctx, repository.PostFilter{Status: "published", Limit: 50})
+	payload, err := h.homeFeed(ctx)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load homepage feed")
 		return
 	}
-	categories, err := h.repo.ListCategories(ctx)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load categories")
-		return
-	}
-	trending, _, err := h.repo.ListPosts(ctx, repository.PostFilter{Status: "published", Sort: "trending", Limit: 5})
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load trending stories")
-		return
-	}
-	topAuthors, err := h.repo.GetTopAuthors(ctx, "favorites")
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load top authors")
-		return
-	}
-
-	var hero *domain.Article
-	for i := range allPublished {
-		if allPublished[i].IsFeatured {
-			cp := allPublished[i]
-			hero = &cp
-			break
-		}
-	}
-	if hero == nil && len(allPublished) > 0 {
-		cp := allPublished[0]
-		hero = &cp
-	}
-
-	var latest, recommended, localNews, education, innovation, videos, foodTravel []domain.Article
-	for _, a := range allPublished {
-		if hero == nil || a.ID != hero.ID {
-			if len(latest) < 6 {
-				latest = append(latest, a)
-			}
-			if a.IsRecommended && len(recommended) < 6 {
-				recommended = append(recommended, a)
-			}
-		}
-		switch a.Category.Slug {
-		case "local-news":
-			if len(localNews) < 6 {
-				localNews = append(localNews, a)
-			}
-		case "education":
-			if len(education) < 5 {
-				education = append(education, a)
-			}
-		case "innovation":
-			if len(innovation) < 5 {
-				innovation = append(innovation, a)
-			}
-		case "food-travel":
-			if len(foodTravel) < 5 {
-				foodTravel = append(foodTravel, a)
-			}
-		}
-		if a.Format == "video" && len(videos) < 5 {
-			videos = append(videos, a)
-		}
-	}
-
-	payload := domain.HomePageData{
-		HeroFeatured: hero,
-		Latest:       nonNil(latest),
-		Recommended:  nonNil(recommended),
-		LocalNews:    nonNil(localNews),
-		Education:    nonNil(education),
-		Innovation:   nonNil(innovation),
-		LatestVideos: nonNil(videos),
-		FoodTravel:   nonNil(foodTravel),
-		Trending:     nonNil(trending),
-		Categories:   categories,
-		TopAuthors:   topAuthors,
-	}
 
 	h.cache.Set(cacheKey, payload, 45*time.Second)
 	writeJSON(w, http.StatusOK, payload)
+}
+
+func (h *PublicHandler) homeFeed(ctx context.Context) (*domain.HomePageData, error) {
+	categories, err := h.repo.ListCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var payload domain.HomePageData
+	payload.Categories = nonNil(categories)
+	payload.Sections = []domain.HomeCategorySection{}
+	for _, category := range categories {
+		if !category.ShowOnHome {
+			continue
+		}
+		articles, err := h.repo.FeedPosts(ctx, repository.PostFilter{
+			Status: "published", Format: "article", CategoryID: category.ID, Limit: 6,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(articles) > 0 {
+			payload.Sections = append(payload.Sections, domain.HomeCategorySection{
+				Category: category, Articles: articles,
+			})
+		}
+	}
+	for _, section := range []struct {
+		filter repository.PostFilter
+		target *[]domain.Article
+	}{
+		{repository.PostFilter{Limit: 7}, &payload.Latest},
+		{repository.PostFilter{Recommended: boolPtr(true), Limit: 7}, &payload.Recommended},
+		{repository.PostFilter{Sort: "trending", Limit: 5}, &payload.Trending},
+	} {
+		section.filter.Status = "published"
+		posts, err := h.repo.FeedPosts(ctx, section.filter)
+		if err != nil {
+			return nil, err
+		}
+		*section.target = nonNil(posts)
+	}
+	featured, err := h.repo.FeedPosts(ctx, repository.PostFilter{
+		Status: "published", Featured: boolPtr(true), Limit: 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(featured) != 0 {
+		payload.HeroFeatured = &featured[0]
+	} else if len(payload.Latest) != 0 {
+		payload.HeroFeatured = &payload.Latest[0]
+	}
+	if payload.HeroFeatured != nil {
+		payload.Latest = homeStories(payload.Latest, payload.HeroFeatured.ID)
+		payload.Recommended = homeStories(payload.Recommended, payload.HeroFeatured.ID)
+	}
+	payload.TopAuthors, err = h.topAuthors(ctx, "favorites")
+	if err != nil {
+		return nil, err
+	}
+	return &payload, nil
+}
+
+func boolPtr(value bool) *bool { return &value }
+
+func homeStories(posts []domain.Article, heroID uint64) []domain.Article {
+	result := make([]domain.Article, 0, 6)
+	for _, post := range posts {
+		if post.ID != heroID && len(result) < 6 {
+			result = append(result, post)
+		}
+	}
+	return result
 }
 
 func (h *PublicHandler) ListPosts(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +165,22 @@ func (h *PublicHandler) ListPosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSONWithMeta(w, http.StatusOK, nonNil(posts), makeMeta(page, limit, total))
+}
+
+func (h *PublicHandler) LookupPosts(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		PostIDs []uint64 `json:"post_ids"`
+	}
+	if err := decodeJSON(r, &body); err != nil || len(body.PostIDs) > 100 {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Provide up to 100 post IDs")
+		return
+	}
+	posts, err := h.repo.PublishedPostsByIDs(r.Context(), body.PostIDs)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load articles")
+		return
+	}
+	writeJSON(w, http.StatusOK, nonNil(posts))
 }
 
 func (h *PublicHandler) GetPostBySlug(w http.ResponseWriter, r *http.Request) {
@@ -217,12 +232,16 @@ func (h *PublicHandler) GetPostBySlug(w http.ResponseWriter, r *http.Request) {
 
 func (h *PublicHandler) RecordPostView(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
-	article, err := h.repo.GetPostBySlug(r.Context(), slug)
-	if err != nil {
+	id, err := h.repo.PublishedPostID(r.Context(), slug)
+	if errors.Is(err, repository.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "Article not found")
 		return
 	}
-	h.views.Inc(article.ID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "VIEWS_UNAVAILABLE", "Could not record the article view")
+		return
+	}
+	h.views.Inc(id)
 	writeJSON(w, http.StatusAccepted, map[string]any{"recorded": true})
 }
 
@@ -303,21 +322,29 @@ func (h *PublicHandler) Search(w http.ResponseWriter, r *http.Request) {
 
 func (h *PublicHandler) ListTopAuthors(w http.ResponseWriter, r *http.Request) {
 	sortBy := r.URL.Query().Get("sort")
-	if sortBy == "" {
+	switch sortBy {
+	case "views", "articles":
+	default:
 		sortBy = "favorites"
 	}
-	cacheKey := "public:top-authors:" + sortBy
-	if cached, ok := h.cache.Get(cacheKey); ok {
-		writeJSON(w, http.StatusOK, cached)
-		return
-	}
-	authors, err := h.repo.GetTopAuthors(r.Context(), sortBy)
+	authors, err := h.topAuthors(r.Context(), sortBy)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load top authors")
 		return
 	}
-	h.cache.Set(cacheKey, authors, 45*time.Second)
 	writeJSON(w, http.StatusOK, authors)
+}
+
+func (h *PublicHandler) topAuthors(ctx context.Context, sortBy string) ([]domain.TopAuthorStats, error) {
+	cacheKey := "public:top-authors:" + sortBy
+	if cached, ok := h.cache.Get(cacheKey); ok {
+		return cached.([]domain.TopAuthorStats), nil
+	}
+	authors, err := h.repo.GetTopAuthors(ctx, sortBy)
+	if err == nil {
+		h.cache.Set(cacheKey, authors, 45*time.Second)
+	}
+	return authors, err
 }
 
 func (h *PublicHandler) GetAuthorBySlug(w http.ResponseWriter, r *http.Request) {
@@ -342,7 +369,7 @@ func (h *PublicHandler) GetAuthorBySlug(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var stats *domain.TopAuthorStats
-	if allTop, err := h.repo.GetTopAuthors(r.Context(), "favorites"); err == nil {
+	if allTop, err := h.topAuthors(r.Context(), "favorites"); err == nil {
 		for i := range allTop {
 			if allTop[i].Author.ID == author.ID {
 				cp := allTop[i]

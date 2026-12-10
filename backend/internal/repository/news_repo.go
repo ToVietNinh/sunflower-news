@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/jmoiron/sqlx"
 	"sunflower-news/backend/internal/domain"
 	"sunflower-news/backend/internal/util"
@@ -16,13 +18,25 @@ import (
 var (
 	ErrNotFound     = errors.New("record not found")
 	ErrConflict     = errors.New("conflict")
+	ErrEmailExists  = errors.New("email already exists")
 	ErrHasRelations = errors.New("resource still referenced by existing records")
+	ErrForbidden    = errors.New("operation not permitted")
 )
+
+func isMySQLDuplicateErr(err error) (*mysql.MySQLError, bool) {
+	var me *mysql.MySQLError
+	if errors.As(err, &me) && me.Number == 1062 {
+		return me, true
+	}
+	return nil, false
+}
 
 type PostFilter struct {
 	Status       string // "published", "draft", "scheduled", or "" for all
 	CategorySlug string
+	CategoryID   uint64
 	AuthorSlug   string
+	AuthorID     uint64
 	TagSlug      string
 	Format       string
 	Featured     *bool
@@ -53,7 +67,7 @@ func (r *NewsRepository) ListCategories(ctx context.Context) ([]domain.Category,
 		GROUP BY c.id
 		ORDER BY c.sort_order ASC, c.id ASC
 	`
-	var list []domain.Category
+	list := []domain.Category{}
 	if err := r.db.SelectContext(ctx, &list, q); err != nil {
 		return nil, err
 	}
@@ -129,6 +143,15 @@ func (r *NewsRepository) DeleteCategory(ctx context.Context, id uint64) error {
 // ================= POSTS =================
 
 func (r *NewsRepository) ListPosts(ctx context.Context, f PostFilter) ([]domain.Article, int, error) {
+	return r.listPosts(ctx, f, true)
+}
+
+func (r *NewsRepository) FeedPosts(ctx context.Context, f PostFilter) ([]domain.Article, error) {
+	articles, _, err := r.listPosts(ctx, f, false)
+	return articles, err
+}
+
+func (r *NewsRepository) listPosts(ctx context.Context, f PostFilter, count bool) ([]domain.Article, int, error) {
 	if f.Page < 1 {
 		f.Page = 1
 	}
@@ -149,10 +172,18 @@ func (r *NewsRepository) ListPosts(ctx context.Context, f PostFilter) ([]domain.
 		where = append(where, "c_f.slug = ?")
 		args = append(args, f.CategorySlug)
 	}
+	if f.CategoryID != 0 {
+		where = append(where, "p.category_id = ?")
+		args = append(args, f.CategoryID)
+	}
 	if f.AuthorSlug != "" {
 		joins = append(joins, "JOIN users u_f ON u_f.id = p.author_id")
 		where = append(where, "u_f.slug = ?")
 		args = append(args, f.AuthorSlug)
+	}
+	if f.AuthorID != 0 {
+		where = append(where, "p.author_id = ?")
+		args = append(args, f.AuthorID)
 	}
 	if f.TagSlug != "" {
 		joins = append(joins, "JOIN post_tags pt_f ON pt_f.post_id = p.id JOIN tags t_f ON t_f.id = pt_f.tag_id")
@@ -189,17 +220,19 @@ func (r *NewsRepository) ListPosts(ctx context.Context, f PostFilter) ([]domain.
 	}
 
 	var total int
-	countQuery := fmt.Sprintf("SELECT COUNT(DISTINCT p.id) FROM posts p %s %s", joinSQL, whereSQL)
-	if err := r.db.GetContext(ctx, &total, countQuery, args...); err != nil {
-		return nil, 0, err
+	if count {
+		countQuery := fmt.Sprintf("SELECT COUNT(DISTINCT p.id) FROM posts p %s %s", joinSQL, whereSQL)
+		if err := r.db.GetContext(ctx, &total, countQuery, args...); err != nil {
+			return nil, 0, err
+		}
 	}
 
 	orderBy := "p.published_at DESC, p.id DESC"
 	switch f.Sort {
 	case "trending", "views":
-		orderBy = "p.view_count DESC, p.published_at DESC"
+		orderBy = "p.view_count DESC, p.published_at DESC, p.id DESC"
 	case "favorites":
-		orderBy = "p.favorite_count DESC, p.published_at DESC"
+		orderBy = "p.favorite_count DESC, p.published_at DESC, p.id DESC"
 	}
 
 	offset := (f.Page - 1) * f.Limit
@@ -246,6 +279,15 @@ func (r *NewsRepository) GetPostBySlug(ctx context.Context, slug string) (*domai
 		return nil, err
 	}
 	return &slice[0], nil
+}
+
+func (r *NewsRepository) PublishedPostID(ctx context.Context, slug string) (uint64, error) {
+	var id uint64
+	err := r.db.GetContext(ctx, &id, `SELECT id FROM posts WHERE slug = ? AND status = 'published'`, slug)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return id, err
 }
 
 func (r *NewsRepository) GetPostByID(ctx context.Context, id uint64) (*domain.Article, error) {
@@ -351,6 +393,7 @@ func (r *NewsRepository) hydrateArticles(ctx context.Context, articles []domain.
 	}
 
 	for i := range articles {
+		articles[i].ContentHTML = util.SanitizeEditorialHTML(articles[i].ContentHTML)
 		articles[i].Author = authorMap[articles[i].AuthorID]
 		articles[i].Category = catMap[articles[i].CategoryID]
 		if tags, ok := tagMap[articles[i].ID]; ok {
@@ -363,6 +406,7 @@ func (r *NewsRepository) hydrateArticles(ctx context.Context, articles []domain.
 }
 
 func (r *NewsRepository) CreatePost(ctx context.Context, post *domain.Article, tagNames []string) error {
+	post.ContentHTML = util.SanitizeEditorialHTML(post.ContentHTML)
 	post.ContentPlain = util.StripHTML(post.ContentHTML)
 	if post.ReadingTimeMin <= 0 {
 		post.ReadingTimeMin = util.EstimateReadingTime(post.ContentHTML)
@@ -407,17 +451,27 @@ func (r *NewsRepository) CreatePost(ctx context.Context, post *domain.Article, t
 	return tx.Commit()
 }
 
-func (r *NewsRepository) UpdatePost(ctx context.Context, post *domain.Article, tagNames []string) error {
+func (r *NewsRepository) UpdatePost(ctx context.Context, post *domain.Article, tagNames []string, draftOwner uint64) error {
+	post.ContentHTML = util.SanitizeEditorialHTML(post.ContentHTML)
 	post.ContentPlain = util.StripHTML(post.ContentHTML)
-	if post.ReadingTimeMin <= 0 {
-		post.ReadingTimeMin = util.EstimateReadingTime(post.ContentHTML)
-	}
+	post.ReadingTimeMin = util.EstimateReadingTime(post.ContentHTML)
 
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+
+	if draftOwner != 0 {
+		var draftID uint64
+		err := tx.GetContext(ctx, &draftID, `SELECT id FROM posts WHERE id = ? AND author_id = ? AND status = 'draft' FOR UPDATE`, post.ID, draftOwner)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrForbidden
+		}
+		if err != nil {
+			return err
+		}
+	}
 
 	res, err := tx.ExecContext(ctx, `
 		UPDATE posts SET
@@ -451,12 +505,21 @@ func (r *NewsRepository) UpdatePost(ctx context.Context, post *domain.Article, t
 	return tx.Commit()
 }
 
-func (r *NewsRepository) DeletePost(ctx context.Context, id uint64) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id)
+func (r *NewsRepository) DeletePost(ctx context.Context, id, draftOwner uint64) error {
+	query := `DELETE FROM posts WHERE id = ?`
+	args := []any{id}
+	if draftOwner != 0 {
+		query += ` AND author_id = ? AND status = 'draft'`
+		args = append(args, draftOwner)
+	}
+	res, err := r.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		if draftOwner != 0 {
+			return ErrForbidden
+		}
 		return ErrNotFound
 	}
 	return nil
@@ -494,12 +557,22 @@ func syncPostTagsTx(ctx context.Context, tx *sqlx.Tx, postID uint64, tagNames []
 }
 
 func (r *NewsRepository) FlushViews(ctx context.Context, counts map[uint64]uint64) error {
-	for id, delta := range counts {
-		if _, err := r.db.ExecContext(ctx, `UPDATE posts SET view_count = view_count + ? WHERE id = ?`, delta, id); err != nil {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ids := make([]uint64, 0, len(counts))
+	for id := range counts {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE posts SET view_count = view_count + ? WHERE id = ?`, counts[id], id); err != nil {
 			return err
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (r *NewsRepository) PublishScheduledPosts(ctx context.Context) (int64, error) {
@@ -516,74 +589,87 @@ func (r *NewsRepository) PublishScheduledPosts(ctx context.Context) (int64, erro
 // ================= TOP AUTHORS =================
 
 func (r *NewsRepository) GetTopAuthors(ctx context.Context, sortBy string) ([]domain.TopAuthorStats, error) {
-	posts, _, err := r.ListPosts(ctx, PostFilter{Status: "published", Sort: "favorites", Limit: 100})
-	if err != nil {
+	var rows []struct {
+		ID        uint64 `db:"id"`
+		AuthorID  uint64 `db:"author_id"`
+		Favorites uint64 `db:"favorite_count"`
+		Views     uint64 `db:"view_count"`
+		Beat      string `db:"beat"`
+	}
+	if err := r.db.SelectContext(ctx, &rows, `
+		SELECT p.id, p.author_id, p.favorite_count, p.view_count, c.name AS beat
+		FROM posts p JOIN categories c ON c.id = p.category_id
+		WHERE p.status = 'published'
+		ORDER BY p.favorite_count DESC, p.published_at DESC, p.id DESC
+	`); err != nil {
 		return nil, err
 	}
 
-	type acc struct {
-		author         domain.Author
-		totalFavorites uint64
-		totalViews     uint64
-		articles       []domain.Article
-		beatsSet       map[string]bool
+	type authorStats struct {
+		stats domain.TopAuthorStats
+		beats map[string]bool
 	}
-	byAuthor := make(map[uint64]*acc)
-	for _, p := range posts {
-		entry, ok := byAuthor[p.Author.ID]
-		if !ok {
-			entry = &acc{
-				author:   p.Author,
-				beatsSet: make(map[string]bool),
-			}
-			byAuthor[p.Author.ID] = entry
+	byAuthor := make(map[uint64]*authorStats)
+	var featuredIDs []uint64
+	for _, row := range rows {
+		entry := byAuthor[row.AuthorID]
+		if entry == nil {
+			entry = &authorStats{beats: make(map[string]bool)}
+			byAuthor[row.AuthorID] = entry
 		}
-		entry.totalFavorites += p.FavoriteCount
-		entry.totalViews += p.ViewCount
-		entry.articles = append(entry.articles, p)
-		if p.Category.Name != "" {
-			entry.beatsSet[p.Category.Name] = true
+		entry.stats.TotalFavorites += row.Favorites
+		entry.stats.TotalViews += row.Views
+		entry.stats.ArticleCount++
+		entry.stats.ArticleIDs = append(entry.stats.ArticleIDs, row.ID)
+		entry.beats[row.Beat] = true
+		if entry.stats.ArticleCount <= 2 {
+			featuredIDs = append(featuredIDs, row.ID)
 		}
+	}
+
+	featured, err := r.articlesByIDs(ctx, featuredIDs)
+	if err != nil {
+		return nil, err
+	}
+	for i := range featured {
+		post := &featured[i]
+		entry := byAuthor[post.AuthorID]
+		if entry.stats.TopArticle == nil {
+			entry.stats.TopArticle = post
+			entry.stats.Author = post.Author
+		}
+		entry.stats.TopArticles = append(entry.stats.TopArticles, *post)
 	}
 
 	result := make([]domain.TopAuthorStats, 0, len(byAuthor))
 	for _, entry := range byAuthor {
-		sort.Slice(entry.articles, func(i, j int) bool {
-			return entry.articles[i].FavoriteCount > entry.articles[j].FavoriteCount
-		})
-		ids := make([]uint64, len(entry.articles))
-		for i, a := range entry.articles {
-			ids[i] = a.ID
+		if entry.stats.TopArticle == nil {
+			continue
 		}
-		beats := make([]string, 0, len(entry.beatsSet))
-		for b := range entry.beatsSet {
-			beats = append(beats, b)
+		for beat := range entry.beats {
+			entry.stats.Beats = append(entry.stats.Beats, beat)
 		}
-		sort.Strings(beats)
-
-		topCopy := entry.articles[0]
-		result = append(result, domain.TopAuthorStats{
-			Author:         entry.author,
-			TotalFavorites: entry.totalFavorites,
-			TotalViews:     entry.totalViews,
-			ArticleCount:   len(entry.articles),
-			TopArticle:     &topCopy,
-			ArticleIDs:     ids,
-			Beats:          beats,
-		})
+		sort.Strings(entry.stats.Beats)
+		result = append(result, entry.stats)
 	}
 
-	sort.Slice(result, func(i, j int) bool {
+	score := func(entry domain.TopAuthorStats) uint64 {
 		switch sortBy {
 		case "views":
-			return result[i].TotalViews > result[j].TotalViews
+			return entry.TotalViews
 		case "articles":
-			return result[i].ArticleCount > result[j].ArticleCount
+			return uint64(entry.ArticleCount)
 		default:
-			return result[i].TotalFavorites > result[j].TotalFavorites
+			return entry.TotalFavorites
 		}
+	}
+	sort.Slice(result, func(i, j int) bool {
+		left, right := score(result[i]), score(result[j])
+		if left == right {
+			return result[i].Author.ID < result[j].Author.ID
+		}
+		return left > right
 	})
-
 	for i := range result {
 		result[i].Rank = i + 1
 	}
@@ -595,12 +681,22 @@ func (r *NewsRepository) GetTopAuthors(ctx context.Context, sortBy string) ([]do
 func (r *NewsRepository) ListUsers(ctx context.Context) ([]domain.Author, error) {
 	var users []domain.Author
 	err := r.db.SelectContext(ctx, &users, `
-		SELECT id, email, name, slug, newsroom_role, avatar_url, bio, twitter_url, linkedin_url,
-		       system_role, status, created_at
-		FROM users
-		ORDER BY id ASC
+		SELECT u.id, u.email, u.name, u.slug, u.newsroom_role, u.avatar_url, u.bio, u.twitter_url, u.linkedin_url,
+		       u.system_role, u.status, u.created_at, (SELECT COUNT(*) FROM posts WHERE author_id = u.id) AS post_count
+		FROM users u
+		ORDER BY u.id ASC
 	`)
 	return users, err
+}
+
+func (r *NewsRepository) ListPostAuthors(ctx context.Context) ([]domain.Author, error) {
+	var list []domain.Author
+	err := r.db.SelectContext(ctx, &list, `
+		SELECT id, name, slug, newsroom_role, avatar_url, bio
+		FROM users WHERE status = 'active' AND system_role IN ('admin', 'editor', 'author')
+		ORDER BY name, id
+	`)
+	return list, err
 }
 
 func (r *NewsRepository) GetUserByEmail(ctx context.Context, email string) (*domain.Author, error) {
@@ -638,9 +734,12 @@ func (r *NewsRepository) GetUserByID(ctx context.Context, id uint64) (*domain.Au
 func (r *NewsRepository) GetUserBySlug(ctx context.Context, slug string) (*domain.Author, error) {
 	var u domain.Author
 	err := r.db.GetContext(ctx, &u, `
-		SELECT id, email, name, slug, newsroom_role, avatar_url, bio,
-		       twitter_url, linkedin_url, system_role, status, created_at
-		FROM users WHERE slug = ? LIMIT 1
+		SELECT id, name, slug, newsroom_role, avatar_url, bio, twitter_url, linkedin_url
+		FROM users WHERE slug = ? AND (
+			system_role IN ('admin', 'editor', 'author') OR EXISTS (
+				SELECT 1 FROM posts WHERE posts.author_id = users.id AND posts.status = 'published'
+			)
+		) LIMIT 1
 	`, slug)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -652,8 +751,12 @@ func (r *NewsRepository) GetUserBySlug(ctx context.Context, slug string) (*domai
 }
 
 func (r *NewsRepository) CreateUser(ctx context.Context, u *domain.Author) error {
+	u.Email = strings.ToLower(strings.TrimSpace(u.Email))
 	if u.Slug == "" {
 		u.Slug = util.Slugify(u.Name)
+	}
+	if u.Slug == "" {
+		u.Slug = "user"
 	}
 	if u.SystemRole == "" {
 		u.SystemRole = "reader"
@@ -661,16 +764,33 @@ func (r *NewsRepository) CreateUser(ctx context.Context, u *domain.Author) error
 	if u.Status == "" {
 		u.Status = "active"
 	}
-	res, err := r.db.ExecContext(ctx, `
-		INSERT INTO users (email, password_hash, name, slug, newsroom_role, avatar_url, bio, twitter_url, linkedin_url, system_role, status)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, strings.ToLower(u.Email), u.PasswordHash, u.Name, u.Slug, u.Role, u.AvatarURL, u.Bio, u.Twitter, u.LinkedIn, u.SystemRole, u.Status)
-	if err != nil {
-		return err
+
+	baseSlug := u.Slug
+	for attempt := 0; attempt < 5; attempt++ {
+		if attempt > 0 {
+			u.Slug = fmt.Sprintf("%s-%d", baseSlug, attempt+1)
+		}
+		res, err := r.db.ExecContext(ctx, `
+			INSERT INTO users (email, password_hash, name, slug, newsroom_role, avatar_url, bio, twitter_url, linkedin_url, system_role, status)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, u.Email, u.PasswordHash, u.Name, u.Slug, u.Role, u.AvatarURL, u.Bio, u.Twitter, u.LinkedIn, u.SystemRole, u.Status)
+		if err != nil {
+			if me, ok := isMySQLDuplicateErr(err); ok {
+				if strings.Contains(me.Message, "uq_users_email") {
+					return ErrEmailExists
+				}
+				if strings.Contains(me.Message, "uq_users_slug") {
+					continue
+				}
+				return ErrConflict
+			}
+			return err
+		}
+		id, _ := res.LastInsertId()
+		u.ID = uint64(id)
+		return nil
 	}
-	id, _ := res.LastInsertId()
-	u.ID = uint64(id)
-	return nil
+	return ErrConflict
 }
 
 func (r *NewsRepository) UpdateUser(ctx context.Context, u *domain.Author) error {
@@ -689,82 +809,209 @@ func (r *NewsRepository) UpdateUser(ctx context.Context, u *domain.Author) error
 }
 
 func (r *NewsRepository) DeleteUser(ctx context.Context, id uint64) error {
+	tx, err := r.beginBookmarkTx(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
 	var count int
-	if err := r.db.GetContext(ctx, &count, `SELECT COUNT(*) FROM posts WHERE author_id = ?`, id); err != nil {
+	if err := tx.GetContext(ctx, &count, `SELECT COUNT(*) FROM posts WHERE author_id = ?`, id); err != nil {
 		return err
 	}
 	if count > 0 {
 		return ErrHasRelations
 	}
-	res, err := r.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
+	ids, err := listBookmarkIDs(ctx, tx, id)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
+	if err := changeBookmarkBatch(ctx, tx, id, ids, false); err != nil {
+		return err
 	}
-	return nil
+	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ================= BOOKMARKS =================
 
 func (r *NewsRepository) ListBookmarkIDs(ctx context.Context, userID uint64) ([]uint64, error) {
+	return listBookmarkIDs(ctx, r.db, userID)
+}
+
+func listBookmarkIDs(ctx context.Context, db sqlx.QueryerContext, userID uint64) ([]uint64, error) {
 	var ids []uint64
-	err := r.db.SelectContext(ctx, &ids, `
-		SELECT post_id FROM bookmarks WHERE user_id = ? ORDER BY created_at DESC
+	err := sqlx.SelectContext(ctx, db, &ids, `
+		SELECT post_id FROM bookmarks WHERE user_id = ? ORDER BY created_at DESC, post_id DESC
 	`, userID)
 	return ids, err
 }
 
-func (r *NewsRepository) ToggleBookmark(ctx context.Context, userID, postID uint64) (bool, uint64, error) {
+func (r *NewsRepository) ListBookmarkedArticles(ctx context.Context, userID uint64) ([]domain.Article, error) {
+	ids, err := r.ListBookmarkIDs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return r.articlesByIDs(ctx, ids)
+}
+
+func (r *NewsRepository) PublishedPostsByIDs(ctx context.Context, ids []uint64) ([]domain.Article, error) {
+	return r.articlesByIDs(ctx, ids)
+}
+
+func (r *NewsRepository) articlesByIDs(ctx context.Context, ids []uint64) ([]domain.Article, error) {
+	byID := make(map[uint64]domain.Article, len(ids))
+	for start := 0; start < len(ids); start += 100 {
+		end := min(start+100, len(ids))
+		query, args, err := sqlx.In(`
+			SELECT id, title, slug, excerpt, '' AS content_html, featured_image, image_caption,
+			       format, video_duration, video_url, status, is_featured, is_recommended,
+			       view_count, favorite_count, reading_time_min, author_id, category_id, published_at
+			FROM posts WHERE status = 'published' AND id IN (?)
+		`, ids[start:end])
+		if err != nil {
+			return nil, err
+		}
+		var posts []domain.Article
+		if err := r.db.SelectContext(ctx, &posts, r.db.Rebind(query), args...); err != nil {
+			return nil, err
+		}
+		if err := r.hydrateArticles(ctx, posts); err != nil {
+			return nil, err
+		}
+		for _, post := range posts {
+			byID[post.ID] = post
+		}
+	}
+	result := make([]domain.Article, 0, len(byID))
+	for _, id := range ids {
+		if post, ok := byID[id]; ok {
+			result = append(result, post)
+			delete(byID, id)
+		}
+	}
+	return result, nil
+}
+
+// Lock the account first so overlapping bookmark changes for one reader see each other.
+func (r *NewsRepository) beginBookmarkTx(ctx context.Context, userID uint64) (*sqlx.Tx, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	var id uint64
+	if err := tx.GetContext(ctx, &id, `SELECT id FROM users WHERE id = ? FOR UPDATE`, userID); err != nil {
+		_ = tx.Rollback()
+		return nil, err
+	}
+	return tx, nil
+}
+
+func (r *NewsRepository) ChangeBookmark(ctx context.Context, userID, postID uint64, desired *bool) (bool, uint64, error) {
+	tx, err := r.beginBookmarkTx(ctx, userID)
 	if err != nil {
 		return false, 0, err
 	}
 	defer tx.Rollback()
 
-	var exists int
-	if err := tx.GetContext(ctx, &exists, `SELECT COUNT(*) FROM bookmarks WHERE user_id = ? AND post_id = ?`, userID, postID); err != nil {
+	saved, count, err := changeBookmarkTx(ctx, tx, userID, postID, desired)
+	if err != nil {
+		return false, 0, err
+	}
+	return saved, count, tx.Commit()
+}
+
+func changeBookmarkTx(ctx context.Context, tx *sqlx.Tx, userID, postID uint64, desired *bool) (bool, uint64, error) {
+	var post struct {
+		Status string `db:"status"`
+		Count  uint64 `db:"favorite_count"`
+	}
+	err := tx.GetContext(ctx, &post, `SELECT status, favorite_count FROM posts WHERE id = ? FOR UPDATE`, postID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, 0, ErrNotFound
+	}
+	if err != nil {
 		return false, 0, err
 	}
 
-	var saved bool
-	if exists > 0 {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM bookmarks WHERE user_id = ? AND post_id = ?`, userID, postID); err != nil {
-			return false, 0, err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE posts SET favorite_count = IF(favorite_count > 0, favorite_count - 1, 0) WHERE id = ?`, postID); err != nil {
-			return false, 0, err
-		}
-		saved = false
+	var exists bool
+	if err := tx.GetContext(ctx, &exists, `SELECT EXISTS(SELECT 1 FROM bookmarks WHERE user_id = ? AND post_id = ?)`, userID, postID); err != nil {
+		return false, 0, err
+	}
+	saved := !exists
+	if desired != nil {
+		saved = *desired
+	}
+	if saved && post.Status != "published" {
+		return false, 0, ErrNotFound
+	}
+	if saved == exists {
+		return saved, post.Count, nil
+	}
+
+	if saved {
+		_, err = tx.ExecContext(ctx, `INSERT INTO bookmarks (user_id, post_id) VALUES (?, ?)`, userID, postID)
+		post.Count++
 	} else {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO bookmarks (user_id, post_id) VALUES (?, ?)`, userID, postID); err != nil {
-			return false, 0, err
+		_, err = tx.ExecContext(ctx, `DELETE FROM bookmarks WHERE user_id = ? AND post_id = ?`, userID, postID)
+		if post.Count > 0 {
+			post.Count--
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE posts SET favorite_count = favorite_count + 1 WHERE id = ?`, postID); err != nil {
-			return false, 0, err
-		}
-		saved = true
 	}
-
-	var favCount uint64
-	_ = tx.GetContext(ctx, &favCount, `SELECT favorite_count FROM posts WHERE id = ?`, postID)
-	if err := tx.Commit(); err != nil {
+	if err != nil {
 		return false, 0, err
 	}
-	return saved, favCount, nil
+	_, err = tx.ExecContext(ctx, `UPDATE posts SET favorite_count = ? WHERE id = ?`, post.Count, postID)
+	return saved, post.Count, err
 }
 
 func (r *NewsRepository) SyncBookmarks(ctx context.Context, userID uint64, postIDs []uint64) ([]uint64, error) {
-	for _, pid := range postIDs {
-		res, err := r.db.ExecContext(ctx, `INSERT IGNORE INTO bookmarks (user_id, post_id) VALUES (?, ?)`, userID, pid)
-		if err == nil {
-			if n, _ := res.RowsAffected(); n > 0 {
-				_, _ = r.db.ExecContext(ctx, `UPDATE posts SET favorite_count = favorite_count + 1 WHERE id = ?`, pid)
-			}
+	tx, err := r.beginBookmarkTx(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	if err := changeBookmarkBatch(ctx, tx, userID, postIDs, true); err != nil {
+		return nil, err
+	}
+	ids, err := listBookmarkIDs(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return ids, tx.Commit()
+}
+
+func (r *NewsRepository) ClearBookmarks(ctx context.Context, userID uint64) error {
+	tx, err := r.beginBookmarkTx(ctx, userID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	ids, err := listBookmarkIDs(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+	if err := changeBookmarkBatch(ctx, tx, userID, ids, false); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func changeBookmarkBatch(ctx context.Context, tx *sqlx.Tx, userID uint64, ids []uint64, saved bool) error {
+	slices.Sort(ids)
+	for _, id := range slices.Compact(ids) {
+		if _, _, err := changeBookmarkTx(ctx, tx, userID, id, &saved); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
 		}
 	}
-	return r.ListBookmarkIDs(ctx, userID)
+	return nil
 }
 
 // ================= SUBSCRIBERS, CONTACTS, STATIC PAGES, AD SLOTS =================
@@ -837,6 +1084,9 @@ func (r *NewsRepository) ListContactMessages(ctx context.Context) ([]domain.Cont
 func (r *NewsRepository) ListStaticPages(ctx context.Context) ([]domain.StaticPage, error) {
 	var list []domain.StaticPage
 	err := r.db.SelectContext(ctx, &list, `SELECT slug, title, subtitle, content_html, updated_at FROM static_pages ORDER BY slug ASC`)
+	for i := range list {
+		list[i].ContentHTML = util.SanitizeEditorialHTML(list[i].ContentHTML)
+	}
 	return list, err
 }
 
@@ -849,10 +1099,12 @@ func (r *NewsRepository) GetStaticPage(ctx context.Context, slug string) (*domai
 		}
 		return nil, err
 	}
+	p.ContentHTML = util.SanitizeEditorialHTML(p.ContentHTML)
 	return &p, nil
 }
 
 func (r *NewsRepository) UpsertStaticPage(ctx context.Context, p *domain.StaticPage) error {
+	p.ContentHTML = util.SanitizeEditorialHTML(p.ContentHTML)
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO static_pages (slug, title, subtitle, content_html)
 		VALUES (?, ?, ?, ?)
@@ -906,23 +1158,42 @@ func (r *NewsRepository) GetTagBySlug(ctx context.Context, slug string) (*domain
 	return &t, nil
 }
 
-func (r *NewsRepository) GetAdminStats(ctx context.Context) (*domain.AdminStats, error) {
-	var st domain.AdminStats
-	err := r.db.GetContext(ctx, &st, `
-		SELECT
-			(SELECT COUNT(*) FROM posts) AS total_posts,
-			(SELECT COUNT(*) FROM posts WHERE status = 'published') AS published_posts,
-			(SELECT COUNT(*) FROM posts WHERE status = 'draft') AS draft_posts,
-			(SELECT COUNT(*) FROM posts WHERE status = 'scheduled') AS scheduled_posts,
-			(SELECT COALESCE(SUM(view_count), 0) FROM posts) AS total_views,
-			(SELECT COALESCE(SUM(favorite_count), 0) FROM posts) AS total_favorites,
-			(SELECT COUNT(*) FROM newsletter_subscribers WHERE status = 'active') AS active_subscribers,
-			(SELECT COUNT(*) FROM newsletter_subscribers) AS total_subscribers,
-			(SELECT COUNT(*) FROM ad_slots WHERE enabled = 1) AS active_ad_slots,
-			(SELECT COUNT(*) FROM ad_slots) AS total_ad_slots
-	`)
-	if err != nil {
+func (r *NewsRepository) GetAdminStats(ctx context.Context, authorID uint64) (*domain.AdminStats, error) {
+	var stats domain.AdminStats
+	query := `
+		SELECT COUNT(*) AS total_posts,
+		       COUNT(CASE WHEN status = 'published' THEN 1 END) AS published_posts,
+		       COUNT(CASE WHEN status = 'draft' THEN 1 END) AS draft_posts,
+		       COUNT(CASE WHEN status = 'scheduled' THEN 1 END) AS scheduled_posts,
+		       COALESCE(SUM(view_count), 0) AS total_views,
+		       COALESCE(SUM(favorite_count), 0) AS total_favorites
+		FROM posts
+	`
+	var args []any
+	if authorID != 0 {
+		query += " WHERE author_id = ?"
+		args = append(args, authorID)
+	}
+	if err := r.db.GetContext(ctx, &stats, query, args...); err != nil {
 		return nil, err
 	}
-	return &st, nil
+	categoryQuery := "SELECT category_id, COUNT(*) AS post_count FROM posts"
+	if authorID != 0 {
+		categoryQuery += " WHERE author_id = ?"
+	}
+	stats.CategoryPostCounts = []domain.CategoryPostCount{}
+	if err := r.db.SelectContext(ctx, &stats.CategoryPostCounts, categoryQuery+" GROUP BY category_id", args...); err != nil {
+		return nil, err
+	}
+	if authorID == 0 {
+		if err := r.db.GetContext(ctx, &stats, `
+			SELECT (SELECT COUNT(*) FROM newsletter_subscribers WHERE status = 'active') AS active_subscribers,
+			       (SELECT COUNT(*) FROM newsletter_subscribers) AS total_subscribers,
+			       (SELECT COUNT(*) FROM ad_slots WHERE enabled = 1) AS active_ad_slots,
+			       (SELECT COUNT(*) FROM ad_slots) AS total_ad_slots
+		`); err != nil {
+			return nil, err
+		}
+	}
+	return &stats, nil
 }

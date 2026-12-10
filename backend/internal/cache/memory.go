@@ -30,7 +30,9 @@ func (c *MemoryCache) Get(key string) (any, bool) {
 	}
 	if time.Now().After(it.expiresAt) {
 		c.mu.Lock()
-		delete(c.items, key)
+		if current, exists := c.items[key]; exists && time.Now().After(current.expiresAt) {
+			delete(c.items, key)
+		}
 		c.mu.Unlock()
 		return nil, false
 	}
@@ -84,4 +86,12 @@ func (b *ViewBuffer) Drain() map[uint64]uint64 {
 	out := b.counts
 	b.counts = make(map[uint64]uint64)
 	return out
+}
+
+func (b *ViewBuffer) Restore(counts map[uint64]uint64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for id, count := range counts {
+		b.counts[id] += count
+	}
 }

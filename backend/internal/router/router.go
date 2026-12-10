@@ -11,6 +11,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"sunflower-news/backend/internal/auth"
+	"sunflower-news/backend/internal/bench"
 	"sunflower-news/backend/internal/cache"
 	"sunflower-news/backend/internal/config"
 	"sunflower-news/backend/internal/handler"
@@ -24,7 +25,6 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(30 * time.Second))
 	r.Use(middleware.Compress(5))
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   cfg.CORSAllowedOrigins,
@@ -35,10 +35,16 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 		MaxAge:           300,
 	}))
 
+	benchTimeout := time.Duration(cfg.BenchTimeoutSeconds) * time.Second
+	if benchTimeout <= 0 {
+		benchTimeout = 180 * time.Second
+	}
+	evaluator := bench.NewEvaluator(cfg.BenchAPIURL, cfg.BenchAPIKey, cfg.BenchModel, cfg.BenchPassThreshold, benchTimeout)
+
 	authMgr := auth.NewManager(cfg.JWTSecret, cfg.Env == "production")
 	pubH := handler.NewPublicHandler(db, repo, memCache, viewBuf)
 	authH := handler.NewAuthHandler(repo, authMgr, memCache)
-	adminH := handler.NewAdminHandler(repo, memCache, cfg.UploadDir, cfg.PublicURL)
+	adminH := handler.NewAdminHandler(repo, memCache, cfg.UploadDir, cfg.PublicURL, evaluator)
 
 	// Health check
 	r.Get("/health", pubH.Health)
@@ -51,6 +57,7 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 		// Public editorial routes
 		r.Get("/home", pubH.GetHome)
 		r.Get("/posts", pubH.ListPosts)
+		r.Post("/posts/lookup", pubH.LookupPosts)
 		r.Get("/posts/{slug}", pubH.GetPostBySlug)
 		r.Post("/posts/{slug}/view", pubH.RecordPostView)
 		r.Get("/categories", pubH.ListCategories)
@@ -72,8 +79,12 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 		// Authenticated reader routes
 		r.Group(func(r chi.Router) {
 			r.Use(authMgr.RequireAuth)
+			r.Use(authH.RequireActiveAccount)
 			r.Get("/auth/me", authH.Me)
 			r.Get("/bookmarks", authH.ListBookmarks)
+			r.Get("/bookmarks/articles", authH.ListBookmarkedArticles)
+			r.Delete("/bookmarks", authH.ClearBookmarks)
+			r.Put("/bookmarks/{postId}", authH.SetBookmark)
 			r.Post("/bookmarks/{postId}/toggle", authH.ToggleBookmark)
 			r.Post("/bookmarks/sync", authH.SyncBookmarks)
 		})
@@ -81,17 +92,21 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 		// Admin CMS routes (admin, editor, author)
 		r.Route("/admin", func(r chi.Router) {
 			r.Use(authMgr.RequireAuth)
+			r.Use(authH.RequireActiveAccount)
 			r.Use(auth.RequireRoles("admin", "editor", "author"))
 
 			r.Get("/stats", adminH.GetStats)
 
 			r.Get("/posts", adminH.ListPosts)
 			r.Post("/posts", adminH.CreatePost)
+			r.With(middleware.Timeout(benchTimeout)).Post("/posts/evaluate", adminH.EvaluatePost)
+			r.Post("/posts/preview", adminH.PreviewPost)
 			r.Get("/posts/{id}", adminH.GetPost)
 			r.Put("/posts/{id}", adminH.UpdatePost)
 			r.Delete("/posts/{id}", adminH.DeletePost)
 
 			r.Post("/media/upload", adminH.UploadMedia)
+			r.With(auth.RequireRoles("admin", "editor")).Get("/post-authors", adminH.ListPostAuthors)
 
 			// Editor & Admin only routes
 			r.Group(func(r chi.Router) {

@@ -23,6 +23,7 @@ import { clientApiFetch } from "@/lib/http";
 interface SiteHeaderProps {
   categories: Category[];
   allArticles: Article[];
+  showSubscribe?: boolean;
 }
 
 const DEFAULT_TODAY_LABEL = "Wednesday, November 25, 2026";
@@ -36,7 +37,7 @@ function getTodayLabel() {
   }).format(new Date());
 }
 
-export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
+export function SiteHeader({ categories, allArticles, showSubscribe = true }: SiteHeaderProps) {
   const router = useRouter();
   const { user, isStaff, logout } = useAuth();
   const { bookmarkedIds, hydrated } = useBookmarks();
@@ -247,14 +248,15 @@ export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
               )}
             </div>
 
-            {/* Subscribe CTA Button */}
-            <button
-              type="button"
-              onClick={() => setSubscribeOpen(true)}
-              className="cursor-pointer bg-[#504bdc] px-4 py-1.5 font-ui text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-[#e4a41e] hover:text-black"
-            >
-              Subscribe
-            </button>
+            {showSubscribe && (
+              <button
+                type="button"
+                onClick={() => setSubscribeOpen(true)}
+                className="cursor-pointer bg-[#504bdc] px-4 py-1.5 font-ui text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-[#e4a41e] hover:text-black"
+              >
+                Subscribe
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -583,15 +585,17 @@ export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
                       Favorite Articles ({bookmarkCount})
                     </Link>
                   </li>
-                  <li>
-                    <Link
-                      href="/newsletter"
-                      onClick={() => setDrawerOpen(false)}
-                      className="hover:text-[#504bdc]"
-                    >
-                      Daily Newsletter
-                    </Link>
-                  </li>
+                  {showSubscribe && (
+                    <li>
+                      <Link
+                        href="/newsletter"
+                        onClick={() => setDrawerOpen(false)}
+                        className="hover:text-[#504bdc]"
+                      >
+                        Daily Newsletter
+                      </Link>
+                    </li>
+                  )}
                   <li>
                     <Link
                       href="/p/about-us"
@@ -640,7 +644,7 @@ export function SiteHeader({ categories, allArticles }: SiteHeaderProps) {
       )}
 
       {/* SUBSCRIBE POPUP MODAL (Matches buzzpress365.com Top Bar Subscribe Popup) */}
-      {subscribeOpen && (
+      {showSubscribe && subscribeOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4 backdrop-blur-xs"
           onClick={() => setSubscribeOpen(false)}

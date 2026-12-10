@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Award, ChevronRight } from "lucide-react";
-import { fetchAllArticles, fetchAllCategories, fetchTopAuthors } from "@/lib/api";
+import { fetchAllCategories, fetchTopAuthors } from "@/lib/api";
 import { AuthorsLeaderboardClient } from "@/components/authors/AuthorsLeaderboardClient";
 import { AdSlot } from "@/components/shared/AdSlot";
 
@@ -15,9 +15,8 @@ export const metadata: Metadata = {
 };
 
 export default async function TopAuthorsPage() {
-  const [topAuthors, allArticles, categories] = await Promise.all([
+  const [topAuthors, categories] = await Promise.all([
     fetchTopAuthors(),
-    fetchAllArticles(),
     fetchAllCategories(),
   ]);
 
@@ -60,7 +59,6 @@ export default async function TopAuthorsPage() {
         <div className="container-editorial">
           <AuthorsLeaderboardClient
             authors={topAuthors}
-            allArticles={allArticles}
             categories={categories}
           />
         </div>

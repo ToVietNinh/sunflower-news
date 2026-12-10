@@ -1,10 +1,9 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import type { Article, Category } from "@/types/news";
-import { getAllCategories, searchArticles } from "@/lib/api";
 import { clientApiFetch } from "@/lib/http";
 import { ArticleCard } from "@/components/shared/ArticleCard";
 import { AdSlot } from "@/components/shared/AdSlot";
@@ -17,48 +16,40 @@ function SearchResultsContent() {
 
   const [query, setQuery] = useState(initialQuery);
   const [selectedCat, setSelectedCat] = useState(initialCat);
-  const [categories, setCategories] = useState<Category[]>(() => getAllCategories());
-  const [remoteResults, setRemoteResults] = useState<Article[] | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [remote, setRemote] = useState<{ key: string; articles: Article[]; failed?: boolean }>();
+  const request = new URLSearchParams({ limit: "30" });
+  if (query.trim()) request.set("q", query.trim());
+  if (selectedCat !== "all") request.set("category", selectedCat);
+  const key = request.toString();
 
   useEffect(() => {
     void clientApiFetch<Category[]>("/api/v1/categories")
       .then((res) => {
-        if (Array.isArray(res.data) && res.data.length > 0) setCategories(res.data);
+        if (Array.isArray(res.data)) setCategories(res.data);
       })
       .catch(() => {});
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
-      setLoading(true);
       try {
-        const params = new URLSearchParams({ limit: "30" });
-        if (query.trim()) params.set("q", query.trim());
-        if (selectedCat !== "all") params.set("category", selectedCat);
-        const res = await clientApiFetch<Article[]>(`/api/v1/search?${params.toString()}`);
-        if (!cancelled && Array.isArray(res.data)) {
-          setRemoteResults(res.data);
-        }
+        const res = await clientApiFetch<Article[]>(`/api/v1/search?${key}`, { signal: controller.signal });
+        if (!controller.signal.aborted) setRemote({ key, articles: res.data });
       } catch {
-        if (!cancelled) setRemoteResults(null);
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setRemote({ key, articles: [], failed: true });
       }
     }, 180);
-
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [query, selectedCat]);
+  }, [key]);
 
-  const fallbackResults = useMemo(
-    () => searchArticles(query, selectedCat),
-    [query, selectedCat]
-  );
-  const results = remoteResults !== null ? remoteResults : fallbackResults;
+  const loading = remote?.key !== key;
+  const results = loading ? [] : remote.articles;
+  const failed = !loading && remote.failed;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,7 +84,7 @@ function SearchResultsContent() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search headlines, topics, authors..."
+              placeholder="Search headlines and articles…"
               className="h-12 flex-1 px-4 font-ui text-sm outline-none"
             />
             <button
@@ -142,10 +133,12 @@ function SearchResultsContent() {
               <p className="mb-8 font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
                 {loading
                   ? "Searching archive..."
-                  : `Showing ${results.length} ${results.length === 1 ? "story" : "stories"}`}
+                  : failed ? "" : `Showing ${results.length} ${results.length === 1 ? "story" : "stories"}`}
               </p>
 
-              {results.length === 0 ? (
+              {failed ? (
+                <p role="alert" className="text-red-700">Search is temporarily unavailable.</p>
+              ) : loading ? null : results.length === 0 ? (
                 <div className="border border-[#eaeaea] bg-[#fafafa] px-6 py-16 text-center">
                   <h2 className="font-display text-xl font-black text-black">
                     No matching stories found

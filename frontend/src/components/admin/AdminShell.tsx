@@ -39,11 +39,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading: authLoading, isStaff, login, logout } = useAuth();
-  const { apiConnected, loading: storeLoading, refreshAll } = useAdminStore();
+  const { apiConnected, dataReady, hydrated, loading: storeLoading, refreshAll } = useAdminStore();
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [email, setEmail] = useState("elena.vance@sunflowernews.com");
-  const [password, setPassword] = useState("Admin@12345");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
 
@@ -165,6 +165,15 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const isActive = (href: string, exact: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
+  const navItems = NAV_ITEMS.filter(({ href }) => {
+    if (href === "/admin" || href === "/admin/posts") return true;
+    if (href === "/admin/users") return user.system_role === "admin";
+    return user.system_role !== "author";
+  });
+  const hasPageAccess = navItems.some(({ href, exact }) =>
+    exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
+  );
+
   const sidebarContent = (
     <div className="flex h-full flex-col bg-black text-white">
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
@@ -198,7 +207,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className="flex-1 space-y-1 px-3 py-2">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href, item.exact);
           return (
@@ -302,7 +311,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   apiConnected ? "bg-emerald-500" : "bg-amber-500"
                 }`}
               />
-              {apiConnected ? "Go API + MySQL Live" : "API Offline Fallback"}
+              {apiConnected ? "Go API + MySQL Live" : "Newsroom data unavailable"}
             </span>
 
             <div className="flex items-center gap-2.5">
@@ -327,7 +336,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          {!hasPageAccess ? (
+            <p role="alert" className="text-sm text-red-700">Your role does not have access to this section.</p>
+          ) : !hydrated ? (
+            <p role="status" className="text-sm">Loading newsroom data…</p>
+          ) : !dataReady ? (
+            <div role="alert" className="space-y-3 text-sm">
+              <p>Could not load newsroom data.</p>
+              <button type="button" className="underline" onClick={() => void refreshAll()}>Try again</button>
+            </div>
+          ) : children}
+        </main>
       </div>
     </div>
   );

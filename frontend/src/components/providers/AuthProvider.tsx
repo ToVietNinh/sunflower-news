@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { clientApiFetch, setStoredToken } from "@/lib/http";
+import { clientApiFetch, PUBLIC_API_URL, setStoredToken } from "@/lib/http";
 
 export interface AuthUser {
   id: number;
@@ -43,6 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!PUBLIC_API_URL) setStoredToken(null);
     let cancelled = false;
     const loadUser = async () => {
       try {

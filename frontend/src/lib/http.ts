@@ -21,7 +21,7 @@ export class ApiError extends Error {
 }
 
 export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || !PUBLIC_API_URL) return null;
   try {
     return window.localStorage.getItem(TOKEN_STORAGE_KEY);
   } catch {
@@ -32,7 +32,7 @@ export function getStoredToken(): string | null {
 export function setStoredToken(token: string | null) {
   if (typeof window === "undefined") return;
   try {
-    if (token) {
+    if (token && PUBLIC_API_URL) {
       window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
     } else {
       window.localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -92,7 +92,7 @@ export async function clientApiFetch<T>(
 
 /**
  * Server-side fetch helper for Next.js Server Components.
- * Uses a short timeout and returns null on network error so static builds never fail when Go API is offline.
+ * Returns null for missing resources and raises errors for service failures.
  */
 export async function serverApiGet<T>(
   path: string,
@@ -105,10 +105,12 @@ export async function serverApiGet<T>(
       cache: "no-store",
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (res.status === 404) return null;
+    if (!res.ok) throw new ApiError(res.status, "REQUEST_FAILED", "Could not load newsroom data");
     return (await res.json()) as ApiEnvelope<T>;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(503, "API_UNAVAILABLE", "Could not reach the newsroom API");
   } finally {
     clearTimeout(timer);
   }

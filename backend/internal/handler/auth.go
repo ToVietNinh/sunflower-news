@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -21,6 +22,27 @@ type AuthHandler struct {
 	cache *cache.MemoryCache
 }
 
+type activeAccountKey struct{}
+
+func (h *AuthHandler) RequireActiveAccount(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claims := auth.FromContext(r.Context())
+		user, err := h.repo.GetUserByID(r.Context(), claims.UserID)
+		switch {
+		case errors.Is(err, repository.ErrNotFound):
+			writeError(w, http.StatusUnauthorized, "INVALID_ACCOUNT", "Account no longer exists")
+		case err != nil:
+			writeError(w, http.StatusServiceUnavailable, "ACCOUNT_UNAVAILABLE", "Could not verify account")
+		case user.Status != "active":
+			writeError(w, http.StatusForbidden, "ACCOUNT_SUSPENDED", "This account is suspended")
+		default:
+			ctx := auth.WithCurrentRole(r.Context(), user.SystemRole)
+			ctx = context.WithValue(ctx, activeAccountKey{}, user)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		}
+	})
+}
+
 func NewAuthHandler(repo *repository.NewsRepository, authMgr *auth.Manager, memCache *cache.MemoryCache) *AuthHandler {
 	return &AuthHandler{repo: repo, auth: authMgr, cache: memCache}
 }
@@ -37,8 +59,8 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Name = strings.TrimSpace(body.Name)
 	body.Email = strings.ToLower(strings.TrimSpace(body.Email))
-	if body.Name == "" || !strings.Contains(body.Email, "@") || len(body.Password) < 8 {
-		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Name, valid email, and password (min 8 chars) are required")
+	if body.Name == "" || !strings.Contains(body.Email, "@") || len(body.Password) < 8 || len(body.Password) > 72 {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Name, valid email, and password (8 to 72 bytes) are required")
 		return
 	}
 
@@ -64,6 +86,10 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		Status:       "active",
 	}
 	if err := h.repo.CreateUser(r.Context(), user); err != nil {
+		if errors.Is(err, repository.ErrEmailExists) {
+			writeError(w, http.StatusConflict, "EMAIL_EXISTS", "An account with this email already exists")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create account")
 		return
 	}
@@ -120,20 +146,7 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
-	claims := auth.FromContext(r.Context())
-	if claims == nil {
-		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
-		return
-	}
-	user, err := h.repo.GetUserByID(r.Context(), claims.UserID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "NOT_FOUND", "User not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load profile")
-		return
-	}
+	user, _ := r.Context().Value(activeAccountKey{}).(*domain.Author)
 	writeJSON(w, http.StatusOK, user)
 }
 
@@ -148,19 +161,37 @@ func (h *AuthHandler) ListBookmarks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) ToggleBookmark(w http.ResponseWriter, r *http.Request) {
+	h.changeBookmark(w, r, nil)
+}
+
+func (h *AuthHandler) SetBookmark(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Saved *bool `json:"saved"`
+	}
+	if err := decodeJSON(r, &body); err != nil || body.Saved == nil {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "A saved boolean is required")
+		return
+	}
+	h.changeBookmark(w, r, body.Saved)
+}
+
+func (h *AuthHandler) changeBookmark(w http.ResponseWriter, r *http.Request, savedState *bool) {
 	claims := auth.FromContext(r.Context())
 	postID, err := strconv.ParseUint(chi.URLParam(r, "postId"), 10, 64)
 	if err != nil || postID == 0 {
 		writeError(w, http.StatusBadRequest, "INVALID_ID", "Invalid post ID")
 		return
 	}
-	saved, favCount, err := h.repo.ToggleBookmark(r.Context(), claims.UserID, postID)
+	saved, favCount, err := h.repo.ChangeBookmark(r.Context(), claims.UserID, postID, savedState)
+	if errors.Is(err, repository.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Article not found")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to toggle bookmark")
 		return
 	}
-	h.cache.InvalidatePrefix("public:top-authors")
-	h.cache.InvalidatePrefix("public:home")
+	h.invalidateBookmarkStats()
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"post_id":        postID,
@@ -174,7 +205,7 @@ func (h *AuthHandler) SyncBookmarks(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		PostIDs []uint64 `json:"post_ids"`
 	}
-	if err := decodeJSON(r, &body); err != nil {
+	if err := decodeJSON(r, &body); err != nil || len(body.PostIDs) > 100 {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
 		return
 	}
@@ -183,6 +214,31 @@ func (h *AuthHandler) SyncBookmarks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to sync bookmarks")
 		return
 	}
-	h.cache.InvalidatePrefix("public:top-authors")
+	h.invalidateBookmarkStats()
 	writeJSON(w, http.StatusOK, map[string]any{"post_ids": nonNil(ids)})
+}
+
+func (h *AuthHandler) ListBookmarkedArticles(w http.ResponseWriter, r *http.Request) {
+	claims := auth.FromContext(r.Context())
+	posts, err := h.repo.ListBookmarkedArticles(r.Context(), claims.UserID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load bookmarked articles")
+		return
+	}
+	writeJSON(w, http.StatusOK, nonNil(posts))
+}
+
+func (h *AuthHandler) ClearBookmarks(w http.ResponseWriter, r *http.Request) {
+	claims := auth.FromContext(r.Context())
+	if err := h.repo.ClearBookmarks(r.Context(), claims.UserID); err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to clear bookmarks")
+		return
+	}
+	h.invalidateBookmarkStats()
+	writeJSON(w, http.StatusOK, map[string]bool{"cleared": true})
+}
+
+func (h *AuthHandler) invalidateBookmarkStats() {
+	h.cache.InvalidatePrefix("public:top-authors:")
+	h.cache.InvalidatePrefix("public:home")
 }

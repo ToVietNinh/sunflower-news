@@ -100,23 +100,6 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-5 border border-[#eaeaea] bg-[#fafafa] p-3.5 font-ui text-xs text-[#666666]">
-            <p className="font-bold text-black">Seeded Admin Demo Account:</p>
-            <p className="mt-1 font-mono text-[11px]">
-              elena.vance@sunflowernews.com / Admin@12345
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail("elena.vance@sunflowernews.com");
-                setPassword("Admin@12345");
-              }}
-              className="mt-2 cursor-pointer font-bold text-[#504bdc] underline hover:text-black"
-            >
-              Autofill Admin Credentials
-            </button>
-          </div>
-
           <p className="mt-6 border-t border-[#eaeaea] pt-5 text-center font-ui text-xs text-[#666666]">
             Don&apos;t have an account yet?{" "}
             <Link href="/register" className="font-bold text-[#504bdc] hover:text-black">

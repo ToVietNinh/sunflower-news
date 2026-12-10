@@ -40,6 +40,13 @@ services:
       AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
       AUTO_SEED: ${AUTO_SEED:-false}
       UPLOAD_DIR: /app/uploads
+      BENCH_API_URL: ${BENCH_API_URL:-http://host.docker.internal:11434/v1/chat/completions}
+      BENCH_API_KEY: ${BENCH_API_KEY:-ollama}
+      BENCH_MODEL: ${BENCH_MODEL:-qwen3:4b}
+      BENCH_PASS_THRESHOLD: ${BENCH_PASS_THRESHOLD:-90}
+      BENCH_TIMEOUT_SECONDS: ${BENCH_TIMEOUT_SECONDS:-180}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - backend_uploads:/app/uploads
     depends_on:

@@ -4,19 +4,25 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 )
 
 type Config struct {
-	Port               string
-	Env                string
-	PublicURL          string
-	CORSAllowedOrigins []string
-	DBDSN              string
-	JWTSecret          string
-	AutoMigrate        bool
-	AutoSeed           bool
-	UploadDir          string
+	Port                string
+	Env                 string
+	PublicURL           string
+	CORSAllowedOrigins  []string
+	DBDSN               string
+	JWTSecret           string
+	AutoMigrate         bool
+	AutoSeed            bool
+	UploadDir           string
+	BenchAPIURL         string
+	BenchAPIKey         string
+	BenchModel          string
+	BenchPassThreshold  float64
+	BenchTimeoutSeconds int
 }
 
 // Load reads environment variables, loading backend/.env first and falling back to ../.env (project root).
@@ -42,16 +48,39 @@ func Load() Config {
 	)
 
 	return Config{
-		Port:               getEnv("APP_PORT", "8080"),
-		Env:                getEnv("APP_ENV", "development"),
-		PublicURL:          strings.TrimRight(getEnv("APP_PUBLIC_URL", "http://localhost:8080"), "/"),
-		CORSAllowedOrigins: origins,
-		DBDSN:              getEnv("DB_DSN", defaultDSN),
-		JWTSecret:          getEnv("JWT_SECRET", "sunflower-news-dev-secret-change-in-production"),
-		AutoMigrate:        strings.EqualFold(getEnv("AUTO_MIGRATE", "true"), "true"),
-		AutoSeed:           strings.EqualFold(getEnv("AUTO_SEED", "true"), "true"),
-		UploadDir:          getEnv("UPLOAD_DIR", "./uploads"),
+		Port:                getEnv("APP_PORT", "8080"),
+		Env:                 getEnv("APP_ENV", "development"),
+		PublicURL:           strings.TrimRight(getEnv("APP_PUBLIC_URL", "http://localhost:8080"), "/"),
+		CORSAllowedOrigins:  origins,
+		DBDSN:               getEnv("DB_DSN", defaultDSN),
+		JWTSecret:           getEnv("JWT_SECRET", "sunflower-news-dev-secret-change-in-production"),
+		AutoMigrate:         strings.EqualFold(getEnv("AUTO_MIGRATE", "true"), "true"),
+		AutoSeed:            strings.EqualFold(getEnv("AUTO_SEED", "true"), "true"),
+		UploadDir:           getEnv("UPLOAD_DIR", "./uploads"),
+		BenchAPIURL:         getEnv("BENCH_API_URL", "http://127.0.0.1:11434/v1/chat/completions"),
+		BenchAPIKey:         getEnv("BENCH_API_KEY", "ollama"),
+		BenchModel:          getEnv("BENCH_MODEL", "qwen3:4b"),
+		BenchPassThreshold:  getEnvFloat("BENCH_PASS_THRESHOLD", 90.0),
+		BenchTimeoutSeconds: getEnvInt("BENCH_TIMEOUT_SECONDS", 180),
 	}
+}
+
+func getEnvInt(key string, fallback int) int {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return fallback
+}
+
+func getEnvFloat(key string, fallback float64) float64 {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
+			return f
+		}
+	}
+	return fallback
 }
 
 func getEnv(key, fallback string) string {

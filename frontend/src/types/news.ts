@@ -59,17 +59,27 @@ export interface StaticPage {
   content_html: string;
 }
 
+export interface AdPlacement {
+  slotId: string;
+  page: string;
+  provider: string;
+  enabled: boolean;
+  code: string;
+}
+
 export interface HomePageData {
-  hero_featured: Article;
+  hero_featured: Article | null;
   latest: Article[];
   recommended: Article[];
-  local_news: Article[];
-  education: Article[];
-  innovation: Article[];
-  latest_videos: Article[];
-  food_travel: Article[];
+  sections: HomeCategorySection[];
   trending: Article[];
   categories: Category[];
+  top_authors: TopAuthorStats[];
+}
+
+export interface HomeCategorySection {
+  category: Category;
+  articles: Article[];
 }
 
 export interface CategoryPageData {
@@ -93,6 +103,27 @@ export interface TopAuthorStats {
   total_views: number;
   article_count: number;
   top_article: Article;
+  top_articles: Article[];
   article_ids: number[];
   beats: string[];
+}
+
+export interface PostEvaluationCriterion {
+  name: string;
+  raw_score: number;
+  effective_score: number;
+  percent: number;
+  weight: number;
+  negative: boolean;
+}
+
+export interface PostEvaluationResult {
+  passed: boolean;
+  threshold: number;
+  overall_percent: number;
+  overall_score_0_20: number;
+  model: string;
+  analysis: string;
+  criteria: PostEvaluationCriterion[];
+  evaluated_at: string;
 }

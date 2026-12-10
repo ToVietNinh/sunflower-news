@@ -121,11 +121,11 @@ export default function AdminAdsPage() {
 
                 <div className="sm:col-span-7">
                   <label className="mb-1 block font-ui text-[11px] font-bold uppercase tracking-wider text-[#777777]">
-                    Slot / Unit Code
+                    Ad Embed HTML
                   </label>
                   <div className="flex gap-1.5">
-                    <input
-                      type="text"
+                    <textarea
+                      rows={3}
                       value={codeValue}
                       onChange={(e) =>
                         setDraftCodes((prev) => ({
@@ -133,7 +133,7 @@ export default function AdminAdsPage() {
                           [slot.slotId]: e.target.value,
                         }))
                       }
-                      className="h-9 flex-1 border border-[#d8d8d8] px-2.5 font-mono text-xs outline-none focus:border-[#504bdc]"
+                      className="min-w-0 flex-1 border border-[#d8d8d8] p-2.5 font-mono text-xs outline-none focus:border-[#504bdc]"
                     />
                     <button
                       type="button"
@@ -144,6 +144,9 @@ export default function AdminAdsPage() {
                       <Save className="h-3.5 w-3.5" />
                     </button>
                   </div>
+                  <p className="mt-1.5 font-ui text-xs text-[#777777]">
+                    Paste the complete HTML embed or sponsor banner. Empty or paused placements are hidden on the homepage.
+                  </p>
                 </div>
               </div>
             </div>

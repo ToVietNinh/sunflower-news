@@ -2,6 +2,8 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 )
@@ -42,8 +44,14 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 }
 
 func decodeJSON(r *http.Request, dst any) error {
-	dec := json.NewDecoder(r.Body)
-	return dec.Decode(dst)
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 2<<20))
+	if err := dec.Decode(dst); err != nil {
+		return err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return errors.New("expected exactly one JSON value")
+	}
+	return nil
 }
 
 func queryInt(r *http.Request, key string, fallback int) int {
@@ -52,7 +60,7 @@ func queryInt(r *http.Request, key string, fallback int) int {
 		return fallback
 	}
 	v, err := strconv.Atoi(raw)
-	if err != nil || v < 1 {
+	if err != nil || v < 1 || (key == "limit" && v > 100) || (key == "page" && v > 1_000_000) {
 		return fallback
 	}
 	return v

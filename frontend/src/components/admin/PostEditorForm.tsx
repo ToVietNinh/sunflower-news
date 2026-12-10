@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Bold,
+  CheckCircle2,
   Eye,
   Heading2,
   Heading3,
@@ -16,10 +17,14 @@ import {
   Loader2,
   Quote,
   Save,
+  Sparkles,
   Trash2,
   Upload,
+  XCircle,
 } from "lucide-react";
-import type { ArticleFormat } from "@/types/news";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { clientApiFetch } from "@/lib/http";
+import type { ArticleFormat, PostEvaluationResult } from "@/types/news";
 import {
   useAdminStore,
   type AdminPost,
@@ -45,16 +50,42 @@ function estimateReadingMinutes(html: string): number {
   return Math.max(1, Math.ceil(words / 220));
 }
 
+const CRITERIA_LABELS_VI: Record<string, string> = {
+  "headline and lead": "Tiêu đề và mở bài",
+  "clarity and structure": "Độ rõ ràng và cấu trúc",
+  "evidence and attribution": "Bằng chứng và dẫn nguồn",
+  "context and balance": "Bối cảnh và cân bằng",
+  "precision and consistency": "Độ chính xác và nhất quán",
+  "editorial tone": "Giọng văn báo chí",
+};
+
+function localDateTime(iso?: string): string {
+  const date = iso ? new Date(iso) : new Date();
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+function getCriterionLabelVi(name: string): string {
+  return CRITERIA_LABELS_VI[name.trim().toLowerCase()] ?? name;
+}
+
 interface PostEditorFormProps {
   initialPost?: AdminPost;
 }
 
 export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   const router = useRouter();
-  const { categories, users, savePost, deletePost, uploadMedia } = useAdminStore();
+  const { categories, postAuthors, savePost, deletePost, uploadMedia, evaluatePost } = useAdminStore();
+  const { user } = useAuth();
+  const isAuthor = user?.system_role === "author";
+  const readOnly = isAuthor && initialPost != null && initialPost.status !== "draft";
+  const authors = initialPost && !postAuthors.some((author) => author.id === initialPost.author.id)
+    ? [initialPost.author, ...postAuthors]
+    : postAuthors;
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
+  const [evaluationState, setEvaluation] = useState<{ source: string; result: PostEvaluationResult } | null>(null);
 
   const [title, setTitle] = useState(initialPost?.title ?? "");
   const [slug, setSlug] = useState(initialPost?.slug ?? "");
@@ -66,10 +97,10 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   );
   const [status, setStatus] = useState<PostStatus>(initialPost?.status ?? "draft");
   const [categoryId, setCategoryId] = useState<number>(
-    initialPost?.category.id ?? categories[0]?.id ?? 1
+    initialPost?.category.id ?? categories[0]?.id ?? 0
   );
   const [authorId, setAuthorId] = useState<number>(
-    initialPost?.author.id ?? users[0]?.id ?? 1
+    initialPost?.author.id ?? user?.id ?? authors[0]?.id ?? 0
   );
   const [format, setFormat] = useState<ArticleFormat>(initialPost?.format ?? "article");
   const [videoDuration, setVideoDuration] = useState(initialPost?.video_duration ?? "");
@@ -84,12 +115,14 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   );
   const [isFeatured, setIsFeatured] = useState(initialPost?.is_featured ?? false);
   const [isRecommended, setIsRecommended] = useState(initialPost?.is_recommended ?? false);
-  const [publishedAt, setPublishedAt] = useState(() => {
-    const iso = initialPost?.published_at ?? new Date().toISOString();
-    return iso.slice(0, 16);
-  });
+  const [originalLocalTime] = useState(() => localDateTime(initialPost?.published_at));
+  const [publishedAt, setPublishedAt] = useState(originalLocalTime);
   const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
+  const [previewHTML, setPreviewHTML] = useState("");
+  const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState("");
+  const evaluationSource = JSON.stringify([title, excerpt, contentHtml]);
+  const evaluation = evaluationState?.source === evaluationSource ? evaluationState.result : null;
 
   const readingTime = useMemo(() => estimateReadingMinutes(contentHtml), [contentHtml]);
 
@@ -121,6 +154,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnly || saving) return;
     setError("");
     if (!title.trim()) {
       setError("Headline is required.");
@@ -128,7 +162,23 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
     }
     const finalSlug = slug.trim() || slugify(title);
     const chosenCat = categories.find((c) => c.id === categoryId) ?? categories[0];
-    const chosenAuthor = users.find((u) => u.id === authorId) ?? users[0];
+    const chosenAuthor = authors.find((author) => author.id === authorId);
+    const date = new Date(publishedAt);
+    if (!chosenCat || !chosenAuthor) {
+      setError("Select a category and an author before saving.");
+      return;
+    }
+    if (Number.isNaN(date.getTime())) {
+      setError("A valid publication time is required.");
+      return;
+    }
+    const publicationTime = initialPost && publishedAt === originalLocalTime
+      ? initialPost.published_at
+      : date.toISOString();
+    if (status === "scheduled" && new Date(publicationTime).getTime() <= Date.now()) {
+      setError("Choose a publication time in the future.");
+      return;
+    }
     const parsedTags = tagsInput
       .split(",")
       .map((s) => s.trim())
@@ -152,7 +202,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
       is_exclusive: false,
       view_count: initialPost?.view_count ?? 0,
       reading_time_min: readingTime,
-      published_at: new Date(publishedAt).toISOString(),
+      published_at: publicationTime,
       author: chosenAuthor,
       category: chosenCat,
       tags: parsedTags,
@@ -168,8 +218,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   const handleDelete = async () => {
     if (!initialPost) return;
     if (window.confirm(`Delete “${initialPost.title}”? This cannot be undone.`)) {
-      await deletePost(initialPost.id);
-      router.push("/admin/posts");
+      if (await deletePost(initialPost.id)) router.push("/admin/posts");
     }
   };
 
@@ -183,6 +232,48 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
     }
     setUploading(false);
   };
+
+  const handleEvaluateQuality = async () => {
+    setError("");
+    setEvaluation(null);
+    setEvaluating(true);
+    const res = await evaluatePost({
+      title: title.trim() || "Untitled Article",
+      excerpt: excerpt.trim(),
+      content_html: contentHtml,
+    });
+    if (res) {
+      setEvaluation({ source: evaluationSource, result: res });
+    }
+    setEvaluating(false);
+  };
+
+  const showPreview = async () => {
+    setError("");
+    setPreviewing(true);
+    try {
+      const response = await clientApiFetch<{ content_html: string }>("/api/v1/admin/posts/preview", {
+        method: "POST",
+        body: JSON.stringify({ content_html: contentHtml }),
+      });
+      setPreviewHTML(response.data.content_html);
+      setEditorMode("preview");
+    } catch {
+      setError("Could not prepare the article preview.");
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  if (readOnly) {
+    return (
+      <div className="space-y-3">
+        <h1 className="font-display text-xl font-bold">{initialPost?.title}</h1>
+        <p>Only an editor or administrator can update this article after it leaves draft status.</p>
+        <Link href="/admin/posts" className="underline">Back to articles</Link>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -227,6 +318,19 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
             </>
           )}
           <button
+            type="button"
+            onClick={handleEvaluateQuality}
+            disabled={evaluating || saving}
+            className="inline-flex cursor-pointer items-center gap-2 border border-[#504bdc] bg-white px-4 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-[#504bdc] transition-colors hover:bg-[#504bdc] hover:text-white disabled:opacity-60"
+          >
+            {evaluating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            <span>{evaluating ? "Evaluating..." : "Check Quality"}</span>
+          </button>
+          <button
             type="submit"
             disabled={saving}
             className="inline-flex cursor-pointer items-center gap-2 bg-[#504bdc] px-6 py-2.5 font-ui text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-black disabled:opacity-60"
@@ -244,6 +348,111 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
       {error && (
         <div className="border border-red-300 bg-red-50 px-4 py-3 font-ui text-xs font-semibold text-red-700">
           {error}
+        </div>
+      )}
+
+      {evaluation && (
+        <div
+          className={`border bg-white p-5 ${
+            evaluation.passed ? "border-emerald-300" : "border-red-300"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#eaeaea] pb-4">
+            <div className="flex items-center gap-3">
+              {evaluation.passed ? (
+                <span className="inline-flex items-center gap-1.5 bg-emerald-600 px-3 py-1 font-ui text-xs font-extrabold uppercase tracking-widest text-white">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  ĐẠT
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 bg-red-600 px-3 py-1 font-ui text-xs font-extrabold uppercase tracking-widest text-white">
+                  <XCircle className="h-3.5 w-3.5" />
+                  KHÔNG ĐẠT
+                </span>
+              )}
+              <div>
+                <h2 className="font-display text-base font-black text-black">
+                  Điểm đánh giá chất lượng bài viết:{" "}
+                  <span
+                    className={
+                      evaluation.passed ? "text-emerald-700" : "text-red-700"
+                    }
+                  >
+                    {evaluation.overall_percent.toFixed(2)}%
+                  </span>
+                </h2>
+                <p className="font-ui text-xs text-[#666666]">
+                  Ngưỡng đạt: {evaluation.threshold}% &bull; Điểm:{" "}
+                  {evaluation.overall_score_0_20.toFixed(2)} / 20 &bull; Giám khảo:{" "}
+                  <span className="font-mono">{evaluation.model}</span>
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEvaluation(null)}
+              className="cursor-pointer font-ui text-xs font-bold uppercase tracking-wider text-[#777777] hover:text-black"
+            >
+              Đóng
+            </button>
+          </div>
+
+          <div className="mt-4">
+            <div className="relative h-2.5 w-full overflow-hidden bg-[#eeeeee]">
+              <div
+                className={`h-full transition-all ${
+                  evaluation.passed ? "bg-emerald-600" : "bg-red-600"
+                }`}
+                style={{
+                  width: `${Math.min(100, Math.max(0, evaluation.overall_percent))}%`,
+                }}
+              />
+              <div
+                title={`Ngưỡng đạt ${evaluation.threshold}%`}
+                className="absolute top-0 bottom-0 w-0.5 bg-black"
+                style={{ left: `${Math.min(100, evaluation.threshold)}%` }}
+              />
+            </div>
+          </div>
+
+          {evaluation.analysis && (
+            <div className="mt-4 border border-[#eaeaea] bg-[#fafafa] p-3.5">
+              <p className="mb-1 font-ui text-[11px] font-bold uppercase tracking-wider text-[#666666]">
+                Phân tích của giám khảo
+              </p>
+              <p className="whitespace-pre-line font-serif text-sm leading-relaxed text-[#222222]">
+                {evaluation.analysis}
+              </p>
+            </div>
+          )}
+
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {evaluation.criteria.map((c) => {
+              const criterionPassed = c.percent >= evaluation.threshold;
+              return (
+                <div
+                  key={c.name}
+                  className="border border-[#eaeaea] bg-white p-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-ui text-xs font-bold text-black">
+                      {getCriterionLabelVi(c.name)}
+                    </span>
+                    <span
+                      className={`shrink-0 font-mono text-xs font-bold ${
+                        criterionPassed ? "text-emerald-700" : "text-red-600"
+                      }`}
+                    >
+                      {c.percent.toFixed(0)}%
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between font-ui text-[11px] text-[#777777]">
+                    <span>Điểm {c.raw_score}/20</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -389,12 +598,13 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEditorMode("preview")}
+                  onClick={() => void showPreview()}
+                  disabled={previewing}
                   className={`cursor-pointer px-3 py-1 font-ui text-xs font-bold uppercase ${
                     editorMode === "preview" ? "bg-black text-white" : "text-[#666666]"
                   }`}
                 >
-                  Preview
+                  {previewing ? "Preparing…" : "Preview"}
                 </button>
               </div>
             </div>
@@ -411,7 +621,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
               <div className="min-h-[420px] p-6 sm:p-8">
                 <div
                   className="article-prose max-w-3xl"
-                  dangerouslySetInnerHTML={{ __html: contentHtml }}
+                  dangerouslySetInnerHTML={{ __html: previewHTML }}
                 />
               </div>
             )}
@@ -431,12 +641,13 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
               </label>
               <select
                 value={status}
+                disabled={isAuthor}
                 onChange={(e) => setStatus(e.target.value as PostStatus)}
                 className="h-10 w-full border border-[#d8d8d8] bg-white px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
               >
-                <option value="published">Published</option>
                 <option value="draft">Draft</option>
-                <option value="scheduled">Scheduled</option>
+                {!isAuthor && <option value="published">Published</option>}
+                {!isAuthor && <option value="scheduled">Scheduled</option>}
               </select>
             </div>
 
@@ -446,6 +657,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
               </label>
               <input
                 type="datetime-local"
+                required
                 value={publishedAt}
                 onChange={(e) => setPublishedAt(e.target.value)}
                 className="h-10 w-full border border-[#d8d8d8] px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
@@ -458,6 +670,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
                 <input
                   type="checkbox"
                   checked={isFeatured}
+                  disabled={isAuthor}
                   onChange={(e) => setIsFeatured(e.target.checked)}
                   className="h-4 w-4 accent-[#504bdc]"
                 />
@@ -469,6 +682,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
                 <input
                   type="checkbox"
                   checked={isRecommended}
+                  disabled={isAuthor}
                   onChange={(e) => setIsRecommended(e.target.checked)}
                   className="h-4 w-4 accent-[#504bdc]"
                 />
@@ -504,10 +718,11 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
               </label>
               <select
                 value={authorId}
+                disabled={isAuthor}
                 onChange={(e) => setAuthorId(Number(e.target.value))}
                 className="h-10 w-full border border-[#d8d8d8] bg-white px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
               >
-                {users.map((u) => (
+                {authors.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.role})
                   </option>

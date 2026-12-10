@@ -1,40 +1,62 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Bookmark, Trash2, ArrowRight } from "lucide-react";
 import type { Article } from "@/types/news";
 import { useBookmarks } from "@/components/providers/BookmarkProvider";
-import { getAllArticles } from "@/lib/api";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { clientApiFetch } from "@/lib/http";
 import { ArticleCard } from "@/components/shared/ArticleCard";
 
 export default function BookmarksPage() {
-  const { bookmarkedIds, clearBookmarks, hydrated } = useBookmarks();
-  const [allArticles, setAllArticles] = useState<Article[]>(() => getAllArticles());
+  const { user } = useAuth();
+  const { bookmarkedIds, clearBookmarks, hydrated, loadError, hasBrowserBookmarks, importBrowserBookmarks } = useBookmarks();
+  const [articles, setArticles] = useState<Article[]>([]);
+  const [recommended, setRecommended] = useState<Article[]>([]);
+  const [loadedFor, setLoadedFor] = useState("");
+  const [failedFor, setFailedFor] = useState("");
+  const selection = JSON.stringify([user?.id ?? null, ...bookmarkedIds]);
+  const loading = !hydrated || (bookmarkedIds.length > 0 && loadedFor !== selection && failedFor !== selection);
+  const savedArticles = loadedFor === selection && bookmarkedIds.length ? articles : [];
 
   useEffect(() => {
-    void clientApiFetch<Article[]>("/api/v1/posts?limit=100")
-      .then((res) => {
-        if (Array.isArray(res.data) && res.data.length > 0) {
-          setAllArticles(res.data);
-        }
-      })
+    if (!hydrated || bookmarkedIds.length === 0) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      if (user) {
+        return (await clientApiFetch<Article[]>("/api/v1/bookmarks/articles", { signal })).data;
+      }
+      const posts: Article[] = [];
+      for (let start = 0; start < bookmarkedIds.length; start += 100) {
+        const res = await clientApiFetch<Article[]>("/api/v1/posts/lookup", {
+          method: "POST",
+          body: JSON.stringify({ post_ids: bookmarkedIds.slice(start, start + 100) }),
+          signal,
+        });
+        posts.push(...res.data);
+      }
+      return posts;
+    }
+    void load().then((posts) => {
+      if (signal.aborted) return;
+      setArticles(posts);
+      setLoadedFor(selection);
+      setFailedFor("");
+    }).catch(() => {
+      if (!signal.aborted) setFailedFor(selection);
+    });
+    return () => controller.abort();
+  }, [bookmarkedIds, hydrated, selection, user]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void clientApiFetch<Article[]>("/api/v1/posts?recommended=true&limit=4", { signal: controller.signal })
+      .then((res) => setRecommended(res.data))
       .catch(() => {});
+    return () => controller.abort();
   }, []);
-
-  const savedArticles = useMemo(
-    () =>
-      bookmarkedIds
-        .map((id) => allArticles.find((a) => a.id === id))
-        .filter((a): a is NonNullable<typeof a> => Boolean(a)),
-    [bookmarkedIds, allArticles]
-  );
-
-  const recommended = useMemo(
-    () => allArticles.filter((a) => a.is_recommended).slice(0, 4),
-    [allArticles]
-  );
 
   return (
     <div className="bg-white">
@@ -49,18 +71,23 @@ export default function BookmarksPage() {
               Favorite Articles
             </h1>
             <p className="mt-2 font-serif text-sm text-[#555555]">
-              Stories you save are kept here — sign in to sync your bookmarks with the server.
+              Signed-in bookmarks follow your account. You can import bookmarks saved in this browser.
             </p>
           </div>
 
-          {hydrated && savedArticles.length > 0 && (
+          {hasBrowserBookmarks && (
+            <button type="button" onClick={importBrowserBookmarks} className="border border-[#dddddd] px-4 py-2 text-sm">
+              Import browser bookmarks
+            </button>
+          )}
+          {hydrated && bookmarkedIds.length > 0 && (
             <button
               type="button"
               onClick={clearBookmarks}
               className="inline-flex cursor-pointer items-center gap-2 border border-[#dddddd] bg-white px-4 py-2 font-ui text-xs font-bold uppercase tracking-wider text-[#555555] transition-colors hover:border-red-600 hover:text-red-600"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span>Clear All ({savedArticles.length})</span>
+              <span>Clear All ({bookmarkedIds.length})</span>
             </button>
           )}
         </div>
@@ -68,7 +95,9 @@ export default function BookmarksPage() {
 
       <section className="py-12 lg:py-16">
         <div className="container-editorial">
-          {!hydrated ? (
+          {loadError || failedFor === selection ? (
+            <p role="alert" className="py-16 text-center text-red-700">{loadError || "Could not load your saved articles."}</p>
+          ) : loading ? (
             <div className="py-16 text-center font-ui text-sm text-[#777777]">
               Loading your saved articles...
             </div>

@@ -58,8 +58,24 @@ func main() {
 	memCache := cache.NewMemoryCache()
 	viewBuf := cache.NewViewBuffer()
 
-	// Background worker: flush buffered article view counts & auto-publish scheduled stories
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	workerDone := make(chan struct{})
+	flushViews := func() {
+		counts := viewBuf.Drain()
+		if len(counts) == 0 {
+			return
+		}
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := repo.FlushViews(flushCtx, counts); err != nil {
+			viewBuf.Restore(counts)
+			slog.Warn("failed to flush view buffer", "error", err, "posts", len(counts))
+		}
+	}
+
 	go func() {
+		defer close(workerDone)
 		flushTicker := time.NewTicker(20 * time.Second)
 		schedTicker := time.NewTicker(60 * time.Second)
 		defer flushTicker.Stop()
@@ -67,21 +83,19 @@ func main() {
 
 		for {
 			select {
-			case <-ctx.Done():
-				if counts := viewBuf.Drain(); len(counts) > 0 {
-					flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-					_ = repo.FlushViews(flushCtx, counts)
-					cancel()
-				}
+			case <-workerCtx.Done():
+				flushViews()
 				return
 			case <-flushTicker.C:
-				if counts := viewBuf.Drain(); len(counts) > 0 {
-					if err := repo.FlushViews(ctx, counts); err != nil {
-						slog.Warn("failed to flush view buffer", "error", err)
-					}
-				}
+				flushViews()
 			case <-schedTicker.C:
-				if published, err := repo.PublishScheduledPosts(ctx); err == nil && published > 0 {
+				schedCtx, cancel := context.WithTimeout(workerCtx, 5*time.Second)
+				published, err := repo.PublishScheduledPosts(schedCtx)
+				cancel()
+				if err != nil && workerCtx.Err() == nil {
+					slog.Warn("failed to publish scheduled posts", "error", err)
+				}
+				if published > 0 {
 					slog.Info("auto-published scheduled posts", "count", published)
 					memCache.Clear()
 				}
@@ -108,4 +122,6 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
+	stopWorker()
+	<-workerDone
 }

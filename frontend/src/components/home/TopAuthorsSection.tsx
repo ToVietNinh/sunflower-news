@@ -18,21 +18,20 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
   const [sortBy, setSortBy] = useState<SortKey>("favorites");
 
   const liveAuthors = useMemo(() => {
-    const withLiveBoost = authors.map((entry) => {
+    const withSavedCounts = authors.map((entry) => {
       const userSavedCount = hydrated
         ? entry.article_ids.filter((id) => bookmarkedIds.includes(id)).length
         : 0;
       return {
         ...entry,
-        live_favorites: entry.total_favorites + userSavedCount,
         user_saved_count: userSavedCount,
       };
     });
 
-    const sorted = [...withLiveBoost].sort((a, b) => {
+    const sorted = withSavedCounts.sort((a, b) => {
       if (sortBy === "views") return b.total_views - a.total_views;
       if (sortBy === "articles") return b.article_count - a.article_count;
-      return b.live_favorites - a.live_favorites;
+      return b.total_favorites - a.total_favorites;
     });
 
     return sorted.map((item, idx) => ({ ...item, displayRank: idx + 1 }));
@@ -153,7 +152,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
               <div>
                 <div className="flex items-center gap-1.5 font-display text-xl font-black text-[#e4a41e] sm:text-2xl">
                   <Heart className="h-4 w-4 fill-current" />
-                  <span>{leader.live_favorites.toLocaleString()}</span>
+                  <span>{leader.total_favorites.toLocaleString()}</span>
                 </div>
                 <p className="mt-0.5 font-ui text-[11px] uppercase tracking-wider text-white/60">
                   Total Favorites
@@ -268,7 +267,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                 <div className="mt-4 flex items-center justify-between border-y border-[#eaeaea] py-2.5">
                   <div className="flex items-center gap-1.5 font-display text-sm font-black text-black">
                     <Heart className="h-3.5 w-3.5 fill-[#e4a41e] text-[#e4a41e]" />
-                    <span>{item.live_favorites.toLocaleString()}</span>
+                    <span>{item.total_favorites.toLocaleString()}</span>
                     <span className="font-ui text-[11px] font-medium text-[#777777]">favs</span>
                   </div>
                   <div className="font-ui text-[11px] font-semibold text-[#777777]">

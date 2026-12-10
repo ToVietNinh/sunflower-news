@@ -68,16 +68,14 @@ func (m *Manager) SignToken(userID uint64, email, name, role string, ttl time.Du
 
 func (m *Manager) ParseToken(tokenStr string) (*Claims, error) {
 	parsed, err := jwt.ParseWithClaims(tokenStr, &Claims{}, func(t *jwt.Token) (any, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, errors.New("unexpected signing method")
-		}
 		return m.secret, nil
-	})
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer("sunflower-news"), jwt.WithExpirationRequired())
 	if err != nil {
 		return nil, err
 	}
 	claims, ok := parsed.Claims.(*Claims)
-	if !ok || !parsed.Valid {
+	if !ok || !parsed.Valid || claims.UserID == 0 {
 		return nil, errors.New("invalid token")
 	}
 	return claims, nil
@@ -160,10 +158,10 @@ func RequireRoles(allowed ...string) func(http.Handler) http.Handler {
 				http.Error(w, `{"error":{"code":"UNAUTHORIZED","message":"Authentication required"}}`, http.StatusUnauthorized)
 				return
 			}
-			// if _, ok := allowSet[claims.SystemRole]; !ok {
-			// 	http.Error(w, `{"error":{"code":"FORBIDDEN","message":"Insufficient permissions"}}`, http.StatusForbidden)
-			// 	return
-			// }
+			if _, ok := allowSet[claims.SystemRole]; !ok {
+				http.Error(w, `{"error":{"code":"FORBIDDEN","message":"Insufficient permissions"}}`, http.StatusForbidden)
+				return
+			}
 			next.ServeHTTP(w, r)
 		})
 	}
@@ -174,4 +172,10 @@ func FromContext(ctx context.Context) *Claims {
 		return v
 	}
 	return nil
+}
+
+func WithCurrentRole(ctx context.Context, role string) context.Context {
+	claims := *FromContext(ctx)
+	claims.SystemRole = role
+	return context.WithValue(ctx, claimsContextKey, &claims)
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ExternalLink,
@@ -11,41 +11,75 @@ import {
   ThumbsUp,
   Trash2,
 } from "lucide-react";
-import { useAdminStore, type PostStatus } from "@/components/admin/AdminStoreProvider";
+import { useAdminStore, type AdminPost, type PostStatus } from "@/components/admin/AdminStoreProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { clientApiFetch } from "@/lib/http";
 import { formatPublishDate, formatViews } from "@/lib/api";
 
 export default function AdminPostsPage() {
-  const { posts, categories, updatePostQuick, deletePost } = useAdminStore();
-
+  const { categories, stats, updatePostQuick, deletePost } = useAdminStore();
+  const { user } = useAuth();
+  const canPublish = user?.system_role !== "author";
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | PostStatus>("all");
-  const [catFilter, setCatFilter] = useState<string>("all");
+  const [catFilter, setCatFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [savingPost, setSavingPost] = useState<number | null>(null);
+  const [result, setResult] = useState<{ key: string; posts: AdminPost[]; totalPages: number; error?: string }>();
+  const params = new URLSearchParams({ page: String(page), limit: "20", q: query.trim() });
+  if (statusFilter !== "all") params.set("status", statusFilter);
+  if (catFilter !== "all") params.set("category", catFilter);
+  const url = `/api/v1/admin/posts?${params}`;
+  const key = `${url}:${revision}`;
+  const pending = result?.key !== key;
+  const filtered = pending ? [] : result.posts;
+  const pages = pending ? page : result.totalPages;
+  const counts = {
+    all: stats?.total_posts ?? 0,
+    published: stats?.published_posts ?? 0,
+    draft: stats?.draft_posts ?? 0,
+    scheduled: stats?.scheduled_posts ?? 0,
+  };
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return posts.filter((p) => {
-      if (statusFilter !== "all" && p.status !== statusFilter) return false;
-      if (catFilter !== "all" && p.category.slug !== catFilter) return false;
-      if (
-        q &&
-        !p.title.toLowerCase().includes(q) &&
-        !p.author.name.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [posts, query, statusFilter, catFilter]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void clientApiFetch<AdminPost[]>(url, { signal: controller.signal }).then((res) => {
+        if (controller.signal.aborted) return;
+        const totalPages = res.meta?.total_pages ?? 1;
+        if (page > totalPages) setPage(totalPages);
+        setResult({ key, posts: res.data, totalPages });
+      }).catch(() => {
+        if (!controller.signal.aborted) {
+          setResult({ key, posts: [], totalPages: page, error: "Could not load articles." });
+        }
+      });
+    }, query.trim() ? 180 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [url, key, page, query]);
 
-  const counts = useMemo(
-    () => ({
-      all: posts.length,
-      published: posts.filter((p) => p.status === "published").length,
-      draft: posts.filter((p) => p.status === "draft").length,
-      scheduled: posts.filter((p) => p.status === "scheduled").length,
-    }),
-    [posts]
-  );
+  async function quickUpdate(post: AdminPost, patch: Partial<AdminPost>) {
+    setSavingPost(post.id);
+    try {
+      if (await updatePostQuick(post, patch)) setRevision((previous) => previous + 1);
+    } finally {
+      setSavingPost(null);
+    }
+  }
+
+  async function removePost(post: AdminPost) {
+    if (!window.confirm(`Delete “${post.title}”?`)) return;
+    setSavingPost(post.id);
+    try {
+      if (await deletePost(post.id)) setRevision((previous) => previous + 1);
+    } finally {
+      setSavingPost(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -73,7 +107,7 @@ export default function AdminPostsPage() {
               <button
                 key={st}
                 type="button"
-                onClick={() => setStatusFilter(st)}
+                onClick={() => { setStatusFilter(st); setPage(1); }}
                 className={`cursor-pointer border px-3 py-1.5 font-ui text-xs font-bold uppercase tracking-wider transition-colors ${
                   statusFilter === st
                     ? "border-black bg-black text-white"
@@ -91,15 +125,15 @@ export default function AdminPostsPage() {
               <input
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter by headline or author..."
+                onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+                placeholder="Search article content…"
                 className="h-9 w-52 bg-transparent pl-2 font-ui text-xs outline-none"
               />
             </div>
 
             <select
               value={catFilter}
-              onChange={(e) => setCatFilter(e.target.value)}
+              onChange={(e) => { setCatFilter(e.target.value); setPage(1); }}
               className="h-9 border border-[#d8d8d8] bg-white px-3 font-ui text-xs font-semibold outline-none"
             >
               <option value="all">All Categories</option>
@@ -131,7 +165,7 @@ export default function AdminPostsPage() {
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center font-ui text-sm text-[#777777]">
-                    No articles match your current filters.
+                    {pending ? "Loading articles…" : result.error ?? "No articles match your current filters."}
                   </td>
                 </tr>
               ) : (
@@ -173,14 +207,15 @@ export default function AdminPostsPage() {
                     <td className="whitespace-nowrap px-4 py-3.5">
                       <select
                         value={post.status}
+                        disabled={!canPublish || savingPost !== null}
                         onChange={(e) =>
-                          updatePostQuick(post.id, { status: e.target.value as PostStatus })
+                          void quickUpdate(post, { status: e.target.value as PostStatus })
                         }
                         className="cursor-pointer border border-[#dddddd] bg-white px-2 py-1 font-ui text-xs font-bold uppercase outline-none focus:border-[#504bdc]"
                       >
                         <option value="published">Published</option>
                         <option value="draft">Draft</option>
-                        <option value="scheduled">Scheduled</option>
+                        {post.status === "scheduled" && <option value="scheduled">Scheduled</option>}
                       </select>
                     </td>
 
@@ -189,8 +224,9 @@ export default function AdminPostsPage() {
                         <button
                           type="button"
                           title="Toggle Hero Featured"
+                          disabled={!canPublish || savingPost !== null}
                           onClick={() =>
-                            updatePostQuick(post.id, { is_featured: !post.is_featured })
+                            void quickUpdate(post, { is_featured: !post.is_featured })
                           }
                           className={`inline-flex cursor-pointer items-center gap-1 border px-2 py-1 font-ui text-[10px] font-bold uppercase ${
                             post.is_featured
@@ -203,8 +239,9 @@ export default function AdminPostsPage() {
                         <button
                           type="button"
                           title="Toggle Recommended Tab"
+                          disabled={!canPublish || savingPost !== null}
                           onClick={() =>
-                            updatePostQuick(post.id, {
+                            void quickUpdate(post, {
                               is_recommended: !post.is_recommended,
                             })
                           }
@@ -242,11 +279,8 @@ export default function AdminPostsPage() {
                         <button
                           type="button"
                           title="Delete article"
-                          onClick={() => {
-                            if (window.confirm(`Delete “${post.title}”?`)) {
-                              deletePost(post.id);
-                            }
-                          }}
+                          disabled={savingPost !== null || (!canPublish && post.status !== "draft")}
+                          onClick={() => void removePost(post)}
                           className="cursor-pointer text-[#888888] hover:text-red-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -259,6 +293,11 @@ export default function AdminPostsPage() {
             </tbody>
           </table>
         </div>
+        <nav aria-label="Article pages" className="flex items-center justify-end gap-4 border-t p-4 text-sm">
+          <button type="button" disabled={pending || page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span>Page {page} of {pages}</span>
+          <button type="button" disabled={pending || page >= pages} onClick={() => setPage(page + 1)}>Next</button>
+        </nav>
       </div>
     </div>
   );

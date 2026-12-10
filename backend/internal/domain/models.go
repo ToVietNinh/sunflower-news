@@ -16,6 +16,7 @@ type Author struct {
 	SystemRole   string    `db:"system_role" json:"system_role,omitempty"`
 	Status       string    `db:"status" json:"status,omitempty"`
 	CreatedAt    time.Time `db:"created_at" json:"created_at,omitempty"`
+	PostCount    int       `db:"post_count" json:"post_count,omitempty"`
 }
 
 type Category struct {
@@ -64,14 +65,15 @@ type Article struct {
 }
 
 type TopAuthorStats struct {
-	Author         Author   `json:"author"`
-	Rank           int      `json:"rank"`
-	TotalFavorites uint64   `json:"total_favorites"`
-	TotalViews     uint64   `json:"total_views"`
-	ArticleCount   int      `json:"article_count"`
-	TopArticle     *Article `json:"top_article"`
-	ArticleIDs     []uint64 `json:"article_ids"`
-	Beats          []string `json:"beats"`
+	Author         Author    `json:"author"`
+	Rank           int       `json:"rank"`
+	TotalFavorites uint64    `json:"total_favorites"`
+	TotalViews     uint64    `json:"total_views"`
+	ArticleCount   int       `json:"article_count"`
+	TopArticle     *Article  `json:"top_article"`
+	TopArticles    []Article `json:"top_articles"`
+	ArticleIDs     []uint64  `json:"article_ids"`
+	Beats          []string  `json:"beats"`
 }
 
 type Subscriber struct {
@@ -111,28 +113,35 @@ type AdSlot struct {
 }
 
 type HomePageData struct {
-	HeroFeatured *Article         `json:"hero_featured"`
-	Latest       []Article        `json:"latest"`
-	Recommended  []Article        `json:"recommended"`
-	LocalNews    []Article        `json:"local_news"`
-	Education    []Article        `json:"education"`
-	Innovation   []Article        `json:"innovation"`
-	LatestVideos []Article        `json:"latest_videos"`
-	FoodTravel   []Article        `json:"food_travel"`
-	Trending     []Article        `json:"trending"`
-	Categories   []Category       `json:"categories"`
-	TopAuthors   []TopAuthorStats `json:"top_authors"`
+	HeroFeatured *Article              `json:"hero_featured"`
+	Latest       []Article             `json:"latest"`
+	Recommended  []Article             `json:"recommended"`
+	Sections     []HomeCategorySection `json:"sections"`
+	Trending     []Article             `json:"trending"`
+	Categories   []Category            `json:"categories"`
+	TopAuthors   []TopAuthorStats      `json:"top_authors"`
+}
+
+type HomeCategorySection struct {
+	Category Category  `json:"category"`
+	Articles []Article `json:"articles"`
 }
 
 type AdminStats struct {
-	TotalPosts        int    `json:"total_posts"`
-	PublishedPosts    int    `json:"published_posts"`
-	DraftPosts        int    `json:"draft_posts"`
-	ScheduledPosts    int    `json:"scheduled_posts"`
-	TotalViews        uint64 `json:"total_views"`
-	TotalFavorites    uint64 `json:"total_favorites"`
-	ActiveSubscribers int    `json:"active_subscribers"`
-	TotalSubscribers  int    `json:"total_subscribers"`
-	ActiveAdSlots     int    `json:"active_ad_slots"`
-	TotalAdSlots      int    `json:"total_ad_slots"`
+	TotalPosts         int                 `db:"total_posts" json:"total_posts"`
+	PublishedPosts     int                 `db:"published_posts" json:"published_posts"`
+	DraftPosts         int                 `db:"draft_posts" json:"draft_posts"`
+	ScheduledPosts     int                 `db:"scheduled_posts" json:"scheduled_posts"`
+	TotalViews         uint64              `db:"total_views" json:"total_views"`
+	TotalFavorites     uint64              `db:"total_favorites" json:"total_favorites"`
+	ActiveSubscribers  int                 `db:"active_subscribers" json:"active_subscribers"`
+	TotalSubscribers   int                 `db:"total_subscribers" json:"total_subscribers"`
+	ActiveAdSlots      int                 `db:"active_ad_slots" json:"active_ad_slots"`
+	TotalAdSlots       int                 `db:"total_ad_slots" json:"total_ad_slots"`
+	CategoryPostCounts []CategoryPostCount `db:"-" json:"category_post_counts"`
+}
+
+type CategoryPostCount struct {
+	CategoryID uint64 `db:"category_id" json:"category_id"`
+	PostCount  int    `db:"post_count" json:"post_count"`
 }

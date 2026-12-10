@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"sunflower-news/backend/internal/auth"
+	"sunflower-news/backend/internal/bench"
 	"sunflower-news/backend/internal/cache"
 	"sunflower-news/backend/internal/domain"
 	"sunflower-news/backend/internal/repository"
@@ -25,24 +26,34 @@ type AdminHandler struct {
 	cache     *cache.MemoryCache
 	uploadDir string
 	publicURL string
+	evaluator *bench.Evaluator
 }
 
-func NewAdminHandler(repo *repository.NewsRepository, memCache *cache.MemoryCache, uploadDir, publicURL string) *AdminHandler {
+func NewAdminHandler(repo *repository.NewsRepository, memCache *cache.MemoryCache, uploadDir, publicURL string, evaluator *bench.Evaluator) *AdminHandler {
 	return &AdminHandler{
 		repo:      repo,
 		cache:     memCache,
 		uploadDir: uploadDir,
 		publicURL: publicURL,
+		evaluator: evaluator,
 	}
 }
 
 func (h *AdminHandler) GetStats(w http.ResponseWriter, r *http.Request) {
-	stats, err := h.repo.GetAdminStats(r.Context())
+	stats, err := h.repo.GetAdminStats(r.Context(), authorScope(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load admin stats")
 		return
 	}
 	writeJSON(w, http.StatusOK, stats)
+}
+
+func authorScope(r *http.Request) uint64 {
+	claims := auth.FromContext(r.Context())
+	if claims.SystemRole == "author" {
+		return claims.UserID
+	}
+	return 0
 }
 
 // ================= POSTS CRUD =================
@@ -54,6 +65,8 @@ func (h *AdminHandler) ListPosts(w http.ResponseWriter, r *http.Request) {
 	posts, total, err := h.repo.ListPosts(r.Context(), repository.PostFilter{
 		Status:       q.Get("status"),
 		CategorySlug: q.Get("category"),
+		AuthorID:     authorScope(r),
+		Sort:         q.Get("sort"),
 		Query:        q.Get("q"),
 		Page:         page,
 		Limit:        limit,
@@ -80,6 +93,10 @@ func (h *AdminHandler) GetPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load post")
 		return
 	}
+	if owner := authorScope(r); owner != 0 && post.AuthorID != owner {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found")
+		return
+	}
 	writeJSON(w, http.StatusOK, post)
 }
 
@@ -94,12 +111,35 @@ type postUpsertPayload struct {
 	VideoDuration string   `json:"video_duration"`
 	VideoURL      string   `json:"video_url"`
 	Status        string   `json:"status"`
-	IsFeatured    bool     `json:"is_featured"`
-	IsRecommended bool     `json:"is_recommended"`
+	IsFeatured    *bool    `json:"is_featured"`
+	IsRecommended *bool    `json:"is_recommended"`
 	AuthorID      uint64   `json:"author_id"`
 	CategoryID    uint64   `json:"category_id"`
 	PublishedAt   string   `json:"published_at"`
 	Tags          []string `json:"tags"`
+}
+
+func postPublishTime(w http.ResponseWriter, raw, status string, current time.Time) (time.Time, bool) {
+	switch status {
+	case "draft", "published", "scheduled":
+	default:
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid publication status")
+		return time.Time{}, false
+	}
+	suppliedTime := current
+	if raw != "" {
+		parsed, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid publication time")
+			return time.Time{}, false
+		}
+		suppliedTime = parsed.UTC()
+	}
+	if status == "scheduled" && !suppliedTime.After(time.Now()) {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Scheduled articles require a future publication time")
+		return time.Time{}, false
+	}
+	return suppliedTime, true
 }
 
 func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
@@ -113,18 +153,21 @@ func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	status := firstNonEmpty(body.Status, "draft")
+	owner := authorScope(r)
+	featured := body.IsFeatured != nil && *body.IsFeatured
+	recommended := body.IsRecommended != nil && *body.IsRecommended
+	if owner != 0 && (status != "draft" || (body.AuthorID != 0 && body.AuthorID != owner) || featured || recommended) {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may create only their own drafts")
+		return
+	}
 	authorID := body.AuthorID
 	if authorID == 0 {
-		if claims := auth.FromContext(r.Context()); claims != nil {
-			authorID = claims.UserID
-		}
+		authorID = auth.FromContext(r.Context()).UserID
 	}
-
-	pubAt := time.Now().UTC()
-	if body.PublishedAt != "" {
-		if parsed, err := time.Parse(time.RFC3339, body.PublishedAt); err == nil {
-			pubAt = parsed
-		}
+	pubAt, ok := postPublishTime(w, body.PublishedAt, status, time.Now().UTC())
+	if !ok {
+		return
 	}
 
 	art := &domain.Article{
@@ -137,9 +180,9 @@ func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		Format:        firstNonEmpty(body.Format, "article"),
 		VideoDuration: strings.TrimSpace(body.VideoDuration),
 		VideoURL:      strings.TrimSpace(body.VideoURL),
-		Status:        firstNonEmpty(body.Status, "draft"),
-		IsFeatured:    body.IsFeatured,
-		IsRecommended: body.IsRecommended,
+		Status:        status,
+		IsFeatured:    featured,
+		IsRecommended: recommended,
 		AuthorID:      authorID,
 		CategoryID:    body.CategoryID,
 		PublishedAt:   pubAt,
@@ -151,7 +194,11 @@ func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	}
 	h.cache.Clear()
 
-	created, _ := h.repo.GetPostByID(r.Context(), art.ID)
+	created, err := h.repo.GetPostByID(r.Context(), art.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "POST_SAVED", "The article was saved. Reload the articles list to view it.")
+		return
+	}
 	writeJSON(w, http.StatusCreated, created)
 }
 
@@ -174,6 +221,19 @@ func (h *AdminHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	var body postUpsertPayload
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
+		return
+	}
+	owner := authorScope(r)
+	status := firstNonEmpty(body.Status, existing.Status)
+	featuredChanged := body.IsFeatured != nil && *body.IsFeatured != existing.IsFeatured
+	recommendedChanged := body.IsRecommended != nil && *body.IsRecommended != existing.IsRecommended
+	if owner != 0 && (existing.AuthorID != owner || existing.Status != "draft" || status != "draft" ||
+		(body.AuthorID != 0 && body.AuthorID != owner) || featuredChanged || recommendedChanged) {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may edit only their own drafts")
+		return
+	}
+	pubAt, ok := postPublishTime(w, body.PublishedAt, status, existing.PublishedAt)
+	if !ok {
 		return
 	}
 
@@ -199,30 +259,36 @@ func (h *AdminHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	}
 	existing.VideoDuration = strings.TrimSpace(body.VideoDuration)
 	existing.VideoURL = strings.TrimSpace(body.VideoURL)
-	if body.Status != "" {
-		existing.Status = body.Status
+	existing.Status = status
+	if body.IsFeatured != nil {
+		existing.IsFeatured = *body.IsFeatured
 	}
-	existing.IsFeatured = body.IsFeatured
-	existing.IsRecommended = body.IsRecommended
+	if body.IsRecommended != nil {
+		existing.IsRecommended = *body.IsRecommended
+	}
 	if body.AuthorID != 0 {
 		existing.AuthorID = body.AuthorID
 	}
 	if body.CategoryID != 0 {
 		existing.CategoryID = body.CategoryID
 	}
-	if body.PublishedAt != "" {
-		if parsed, err := time.Parse(time.RFC3339, body.PublishedAt); err == nil {
-			existing.PublishedAt = parsed
-		}
-	}
+	existing.PublishedAt = pubAt
 
-	if err := h.repo.UpdatePost(r.Context(), existing, body.Tags); err != nil {
+	if err := h.repo.UpdatePost(r.Context(), existing, body.Tags, owner); err != nil {
+		if errors.Is(err, repository.ErrForbidden) {
+			writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may edit only their own drafts")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "UPDATE_FAILED", err.Error())
 		return
 	}
 	h.cache.Clear()
 
-	updated, _ := h.repo.GetPostByID(r.Context(), id)
+	updated, err := h.repo.GetPostByID(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "POST_SAVED", "The article was saved. Reload the articles list to view it.")
+		return
+	}
 	writeJSON(w, http.StatusOK, updated)
 }
 
@@ -232,7 +298,11 @@ func (h *AdminHandler) DeletePost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_ID", "Invalid post ID")
 		return
 	}
-	if err := h.repo.DeletePost(r.Context(), id); err != nil {
+	if err := h.repo.DeletePost(r.Context(), id, authorScope(r)); err != nil {
+		if errors.Is(err, repository.ErrForbidden) {
+			writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may delete only their own drafts")
+			return
+		}
 		if errors.Is(err, repository.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found")
 			return
@@ -448,6 +518,15 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, nonNil(users))
 }
 
+func (h *AdminHandler) ListPostAuthors(w http.ResponseWriter, r *http.Request) {
+	users, err := h.repo.ListPostAuthors(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load article authors")
+		return
+	}
+	writeJSON(w, http.StatusOK, nonNil(users))
+}
+
 func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name       string `json:"name"`
@@ -462,29 +541,53 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
 		return
 	}
-	if strings.TrimSpace(body.Name) == "" || !strings.Contains(body.Email, "@") {
+	name := strings.TrimSpace(body.Name)
+	email := strings.ToLower(strings.TrimSpace(body.Email))
+	if name == "" || !strings.Contains(email, "@") {
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Name and valid email are required")
 		return
 	}
-	pwd := firstNonEmpty(body.Password, "Sunflower@123")
-	hash, err := auth.HashPassword(pwd)
+	sysRole := firstNonEmpty(strings.ToLower(strings.TrimSpace(body.SystemRole)), "author")
+	switch sysRole {
+	case "admin", "editor", "author", "reader":
+	default:
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid system role")
+		return
+	}
+	if _, err := h.repo.GetUserByEmail(r.Context(), email); err == nil {
+		writeError(w, http.StatusConflict, "EMAIL_EXISTS", "A user with this email already exists")
+		return
+	}
+	if len(body.Password) < 12 || len(body.Password) > 72 || strings.TrimSpace(body.Password) == "" {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "A password of 12 to 72 bytes is required")
+		return
+	}
+	hash, err := auth.HashPassword(body.Password)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to hash password")
 		return
 	}
 	user := &domain.Author{
-		Email:        strings.ToLower(strings.TrimSpace(body.Email)),
+		Email:        email,
 		PasswordHash: hash,
-		Name:         strings.TrimSpace(body.Name),
-		Slug:         util.Slugify(body.Name),
+		Name:         name,
+		Slug:         util.Slugify(name),
 		Role:         firstNonEmpty(body.Role, "Staff Reporter"),
-		SystemRole:   firstNonEmpty(body.SystemRole, "author"),
+		SystemRole:   sysRole,
 		AvatarURL:    strings.TrimSpace(body.AvatarURL),
 		Bio:          strings.TrimSpace(body.Bio),
 		Status:       "active",
 	}
 	if err := h.repo.CreateUser(r.Context(), user); err != nil {
-		writeError(w, http.StatusBadRequest, "CREATE_FAILED", err.Error())
+		if errors.Is(err, repository.ErrEmailExists) {
+			writeError(w, http.StatusConflict, "EMAIL_EXISTS", "A user with this email already exists")
+			return
+		}
+		if errors.Is(err, repository.ErrConflict) {
+			writeError(w, http.StatusConflict, "CONFLICT", "A user with these details already exists")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "CREATE_FAILED", "Failed to create team member")
 		return
 	}
 	writeJSON(w, http.StatusCreated, user)
@@ -526,9 +629,14 @@ func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, "USER_HAS_POSTS", "Cannot delete an author who still owns articles")
 			return
 		}
-		writeError(w, http.StatusNotFound, "NOT_FOUND", "User not found")
+		if errors.Is(err, repository.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "User not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "DELETE_FAILED", "Could not delete the user")
 		return
 	}
+	h.cache.Clear()
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
 }
 
@@ -599,4 +707,61 @@ func firstNonEmpty(a, b string) string {
 		return strings.TrimSpace(a)
 	}
 	return b
+}
+
+type evaluatePostPayload struct {
+	Title       string `json:"title"`
+	Excerpt     string `json:"excerpt"`
+	ContentHTML string `json:"content_html"`
+}
+
+func (h *AdminHandler) PreviewPost(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ContentHTML string `json:"content_html"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid article content")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"content_html": util.SanitizeEditorialHTML(body.ContentHTML)})
+}
+
+func (h *AdminHandler) EvaluatePost(w http.ResponseWriter, r *http.Request) {
+	if h.evaluator == nil {
+		writeError(w, http.StatusServiceUnavailable, "BENCH_UNAVAILABLE", "Article quality evaluator is not configured")
+		return
+	}
+
+	var p evaluatePostPayload
+	if err := decodeJSON(r, &p); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
+		return
+	}
+
+	plain := util.StripHTML(util.SanitizeEditorialHTML(p.ContentHTML))
+	if len([]rune(strings.TrimSpace(plain))) < 20 {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Article content must be at least 20 characters before evaluating")
+		return
+	}
+
+	title := strings.TrimSpace(p.Title)
+	if title == "" {
+		title = "Untitled Article"
+	}
+
+	result, err := h.evaluator.Evaluate(r.Context(), title, p.Excerpt, plain)
+	if err != nil {
+		if errors.Is(err, bench.ErrUpstreamUnavailable) {
+			writeError(w, http.StatusBadGateway, "BENCH_UNAVAILABLE", "Could not reach the article quality evaluator")
+			return
+		}
+		if errors.Is(err, bench.ErrInvalidJudgeResponse) {
+			writeError(w, http.StatusBadGateway, "INVALID_EVALUATION", err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "EVALUATION_FAILED", "Could not evaluate the article")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, result)
 }

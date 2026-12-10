@@ -13,31 +13,42 @@ function slugify(s: string) {
 }
 
 export default function AdminUsersPage() {
-  const { users, posts, saveUser, deleteUser } = useAdminStore();
+  const { users, saveUser, deleteUser } = useAdminStore();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [titleRole, setTitleRole] = useState("Staff Reporter");
   const [systemRole, setSystemRole] = useState<AdminUser["system_role"]>("author");
   const [bio, setBio] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim()) return;
-    saveUser({
-      name: name.trim(),
-      slug: slugify(name),
-      email: email.trim(),
-      role: titleRole.trim() || "Contributor",
-      system_role: systemRole,
-      status: "active",
-      avatar_url:
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80",
-      bio: bio.trim() || "Journalist at Sunflower News.",
-    });
-    setName("");
-    setEmail("");
-    setBio("");
+    if (!name.trim() || !email.trim() || submitting) return;
+    setSubmitting(true);
+    try {
+      const ok = await saveUser({
+        name: name.trim(),
+        slug: slugify(name),
+        email: email.trim().toLowerCase(),
+        password,
+        role: titleRole.trim() || "Contributor",
+        system_role: systemRole,
+        status: "active",
+        avatar_url:
+          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80",
+        bio: bio.trim() || "Journalist at Sunflower News.",
+      });
+      if (ok) {
+        setName("");
+        setEmail("");
+        setPassword("");
+        setBio("");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -57,7 +68,7 @@ export default function AdminUsersPage() {
           className="h-fit space-y-4 border border-[#e5e5e5] bg-white p-6 lg:col-span-4"
         >
           <h2 className="border-b border-[#eaeaea] pb-3 font-display text-base font-black text-black">
-            Invite Team Member
+            Add Team Member
           </h2>
 
           <div>
@@ -87,6 +98,20 @@ export default function AdminUsersPage() {
               className="h-10 w-full border border-[#d8d8d8] px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
             />
           </div>
+
+          <label className="block font-ui text-xs font-bold uppercase tracking-wider text-black">
+            Account password
+            <input
+              required
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={72}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1.5 h-10 w-full border border-[#d8d8d8] px-3 text-sm normal-case"
+            />
+          </label>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -132,17 +157,18 @@ export default function AdminUsersPage() {
 
           <button
             type="submit"
-            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 bg-black py-2.5 font-ui text-xs font-bold uppercase tracking-widest text-white hover:bg-[#504bdc]"
+            disabled={submitting}
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-2 bg-black py-2.5 font-ui text-xs font-bold uppercase tracking-widest text-white hover:bg-[#504bdc] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Add Member</span>
+            <span>{submitting ? "Adding..." : "Add Member"}</span>
           </button>
         </form>
 
         <div className="border border-[#e5e5e5] bg-white lg:col-span-8">
           <div className="divide-y divide-[#eaeaea]">
             {users.map((u) => {
-              const storyCount = posts.filter((p) => p.author.id === u.id).length;
+              const storyCount = u.post_count ?? 0;
               return (
                 <div
                   key={u.id}

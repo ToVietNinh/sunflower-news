@@ -4,7 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { BookmarkProvider } from "@/components/providers/BookmarkProvider";
 import { SiteChrome } from "@/components/layout/SiteChrome";
-import { fetchAllArticles, fetchAllCategories, fetchHomeData } from "@/lib/api";
+import { fetchAllArticles, fetchAllCategories, fetchHomeAds, fetchHomeData } from "@/lib/api";
 
 const epilogue = Epilogue({
   subsets: ["latin"],
@@ -49,10 +49,11 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [categories, allArticles, homeData] = await Promise.all([
-    fetchAllCategories(),
-    fetchAllArticles(),
-    fetchHomeData(),
+  const [categories, allArticles, homeData, ads] = await Promise.all([
+    fetchAllCategories().catch(() => []),
+    fetchAllArticles().catch(() => []),
+    fetchHomeData().catch(() => null),
+    fetchHomeAds(),
   ]);
 
   return (
@@ -66,7 +67,8 @@ export default async function RootLayout({
             <SiteChrome
               categories={categories}
               allArticles={allArticles}
-              trending={homeData.trending}
+              trending={homeData?.trending ?? []}
+              homeAnchorAd={ads.find((ad) => ad.slotId === "global-sticky-bottom") ?? null}
             >
               {children}
             </SiteChrome>

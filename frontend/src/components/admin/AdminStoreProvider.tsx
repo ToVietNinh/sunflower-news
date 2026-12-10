@@ -2,11 +2,15 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
-import type { Article, Author, Category, StaticPage } from "@/types/news";
+import type {
+  Article,
+  Author,
+  Category,
+  PostEvaluationResult,
+  StaticPage,
+} from "@/types/news";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { ApiError, PUBLIC_API_URL, clientApiFetch } from "@/lib/http";
-import { AUTHORS, CATEGORIES, STATIC_PAGES } from "@/lib/mock-data";
-import { getAllArticles } from "@/lib/api";
 
 export type PostStatus = "published" | "draft" | "scheduled";
 
@@ -16,6 +20,7 @@ export interface AdminPost extends Article {
 
 export interface AdminUser extends Author {
   email: string;
+  post_count?: number;
   system_role: "admin" | "editor" | "author" | "reader";
   status: "active" | "suspended";
 }
@@ -38,7 +43,23 @@ export interface AdminAdSlot {
   code: string;
 }
 
+export interface AdminStats {
+  total_posts: number;
+  published_posts: number;
+  draft_posts: number;
+  scheduled_posts: number;
+  total_views: number;
+  active_subscribers: number;
+  total_subscribers: number;
+  active_ad_slots: number;
+  total_ad_slots: number;
+  category_post_counts: { category_id: number; post_count: number }[];
+}
+
 interface AdminState {
+  stats: AdminStats | null;
+  topPosts: AdminPost[];
+  postAuthors: Author[];
   posts: AdminPost[];
   categories: Category[];
   users: AdminUser[];
@@ -47,30 +68,27 @@ interface AdminState {
   adSlots: AdminAdSlot[];
 }
 
-function createFallbackState(): AdminState {
-  return {
-    posts: getAllArticles().map((a) => ({ ...a, status: "published" })),
-    categories: [...CATEGORIES],
-    users: AUTHORS.map((a, idx) => ({
-      ...a,
-      email: `${a.slug.replace(/-/g, ".")}@sunflowernews.com`,
-      system_role: idx === 0 ? "admin" : idx === 1 ? "editor" : "author",
-      status: "active",
-    })),
-    subscribers: [],
-    pages: Object.values(STATIC_PAGES),
-    adSlots: [],
-  };
-}
+const emptyState: AdminState = {
+  stats: null,
+  topPosts: [],
+  postAuthors: [],
+  posts: [],
+  categories: [],
+  users: [],
+  subscribers: [],
+  pages: [],
+  adSlots: [],
+};
 
 interface AdminContextValue extends AdminState {
   hydrated: boolean;
   loading: boolean;
   apiConnected: boolean;
+  dataReady: boolean;
   refreshAll: () => Promise<void>;
   savePost: (post: Omit<AdminPost, "id"> & { id?: number }) => Promise<AdminPost | null>;
-  deletePost: (id: number) => Promise<void>;
-  updatePostQuick: (id: number, patch: Partial<AdminPost>) => Promise<void>;
+  deletePost: (id: number) => Promise<boolean>;
+  updatePostQuick: (post: AdminPost, patch: Partial<AdminPost>) => Promise<AdminPost | null>;
   saveCategory: (cat: Omit<Category, "id" | "post_count"> & { id?: number }) => Promise<void>;
   deleteCategory: (id: number) => Promise<boolean>;
   updateAdSlot: (slotId: string, patch: Partial<AdminAdSlot>) => Promise<void>;
@@ -78,18 +96,31 @@ interface AdminContextValue extends AdminState {
   toggleSubscriberStatus: (id: number) => Promise<void>;
   deleteSubscriber: (id: number) => Promise<void>;
   saveStaticPage: (page: StaticPage) => Promise<void>;
-  saveUser: (user: Omit<AdminUser, "id"> & { id?: number }) => Promise<void>;
+  saveUser: (user: Omit<AdminUser, "id"> & { id?: number; password?: string }) => Promise<boolean>;
   deleteUser: (id: number) => Promise<void>;
   uploadMedia: (file: File) => Promise<string | null>;
-  resetDemoData: () => void;
+  evaluatePost: (input: {
+    title: string;
+    excerpt: string;
+    content_html: string;
+  }) => Promise<PostEvaluationResult | null>;
   notify: (msg: string, isError?: boolean) => void;
 }
 
 const AdminContext = createContext<AdminContextValue | null>(null);
 
 export function AdminStoreProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  return (
+    <AdminSessionStore key={user ? `${user.id}:${user.system_role}` : "guest"}>
+      {children}
+    </AdminSessionStore>
+  );
+}
+
+function AdminSessionStore({ children }: { children: React.ReactNode }) {
   const { user, isStaff } = useAuth();
-  const [state, setState] = useState<AdminState>(createFallbackState);
+  const [state, setState] = useState<AdminState>(emptyState);
   const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
@@ -113,32 +144,36 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
 
     setLoading(true);
     try {
-      const [postsRes, catsRes, adsRes, subsRes, pagesRes, usersRes] = await Promise.all([
-        clientApiFetch<AdminPost[]>("/api/v1/admin/posts?limit=100"),
-        clientApiFetch<Category[]>("/api/v1/admin/categories").catch(() => null),
-        clientApiFetch<AdminAdSlot[]>("/api/v1/admin/ads").catch(() => null),
-        clientApiFetch<AdminSubscriber[]>("/api/v1/admin/subscribers").catch(() => null),
-        clientApiFetch<StaticPage[]>("/api/v1/admin/pages").catch(() => null),
-        user.system_role === "admin"
-          ? clientApiFetch<AdminUser[]>("/api/v1/admin/users").catch(() => null)
-          : Promise.resolve(null),
+      const canManage = user.system_role !== "author";
+      const [posts, topPosts, stats, categories, adSlots, subscribers, pages, users, postAuthors] = await Promise.all([
+        clientApiFetch<AdminPost[]>("/api/v1/admin/posts?limit=10"),
+        clientApiFetch<AdminPost[]>("/api/v1/admin/posts?status=published&sort=views&limit=5"),
+        clientApiFetch<AdminStats>("/api/v1/admin/stats"),
+        clientApiFetch<Category[]>("/api/v1/categories"),
+        canManage ? clientApiFetch<AdminAdSlot[]>("/api/v1/admin/ads") : null,
+        canManage ? clientApiFetch<AdminSubscriber[]>("/api/v1/admin/subscribers") : null,
+        canManage ? clientApiFetch<StaticPage[]>("/api/v1/admin/pages") : null,
+        user.system_role === "admin" ? clientApiFetch<AdminUser[]>("/api/v1/admin/users") : null,
+        canManage ? clientApiFetch<Author[]>("/api/v1/admin/post-authors") : null,
       ]);
-
-      setState((prev) => ({
-        posts: postsRes.data ?? prev.posts,
-        categories: catsRes?.data ?? prev.categories,
-        adSlots: adsRes?.data ?? prev.adSlots,
-        subscribers: subsRes?.data ?? prev.subscribers,
-        pages: pagesRes?.data ?? prev.pages,
-        users: usersRes?.data ?? prev.users,
-      }));
+      setState({
+        posts: posts.data,
+        topPosts: topPosts.data,
+        stats: stats.data,
+        categories: categories.data,
+        adSlots: adSlots?.data ?? [],
+        subscribers: subscribers?.data ?? [],
+        pages: pages?.data ?? [],
+        users: users?.data ?? [],
+        postAuthors: postAuthors?.data ?? [user],
+      });
       setApiConnected(true);
     } catch (err) {
       setApiConnected(false);
       if (err instanceof ApiError) {
         notify(err.message, true);
       } else {
-        notify("Could not reach Go Backend API — showing fallback data", true);
+        notify("Could not load newsroom data", true);
       }
     } finally {
       setLoading(false);
@@ -204,13 +239,14 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
             : [saved, ...prev.posts],
         }));
         notify(input.id ? "Article updated in MySQL" : "New article saved to MySQL");
+        void refreshAll();
         return saved;
       } catch (err) {
         handleApiError(err, "Failed to save article");
         return null;
       }
     },
-    [notify, handleApiError]
+    [notify, handleApiError, refreshAll]
   );
 
   const deletePost = useCallback(
@@ -219,21 +255,27 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         await clientApiFetch(`/api/v1/admin/posts/${id}`, { method: "DELETE" });
         setState((prev) => ({ ...prev, posts: prev.posts.filter((p) => p.id !== id) }));
         notify("Article deleted from MySQL");
+        void refreshAll();
+        return true;
       } catch (err) {
         handleApiError(err, "Failed to delete article");
+        return false;
       }
     },
-    [notify, handleApiError]
+    [notify, handleApiError, refreshAll]
   );
 
   const updatePostQuick = useCallback(
-    async (id: number, patch: Partial<AdminPost>) => {
-      const existing = state.posts.find((p) => p.id === id);
-      if (!existing) return;
-      const merged = { ...existing, ...patch };
-      await savePost(merged);
+    async (post: AdminPost, patch: Partial<AdminPost>) => {
+      try {
+        const res = await clientApiFetch<AdminPost>(`/api/v1/admin/posts/${post.id}`);
+        return await savePost({ ...res.data, ...patch });
+      } catch (err) {
+        handleApiError(err, "Could not load the article");
+        return null;
+      }
     },
-    [state.posts, savePost]
+    [handleApiError, savePost]
   );
 
   const saveCategory = useCallback(
@@ -384,7 +426,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
   );
 
   const saveUser = useCallback(
-    async (input: Omit<AdminUser, "id"> & { id?: number }) => {
+    async (input: Omit<AdminUser, "id"> & { id?: number; password?: string }): Promise<boolean> => {
       try {
         const res = input.id
           ? await clientApiFetch<AdminUser>(`/api/v1/admin/users/${input.id}`, {
@@ -403,11 +445,14 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
             : [...prev.users, saved],
         }));
         notify(input.id ? "Team member updated in MySQL" : "Team member added to MySQL");
+        void refreshAll();
+        return true;
       } catch (err) {
         handleApiError(err, "Failed to save team member");
+        return false;
       }
     },
-    [notify, handleApiError]
+    [notify, handleApiError, refreshAll]
   );
 
   const deleteUser = useCallback(
@@ -416,11 +461,12 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         await clientApiFetch(`/api/v1/admin/users/${id}`, { method: "DELETE" });
         setState((prev) => ({ ...prev, users: prev.users.filter((u) => u.id !== id) }));
         notify("Team member removed");
+        void refreshAll();
       } catch (err) {
         handleApiError(err, "Cannot delete team member");
       }
     },
-    [notify, handleApiError]
+    [notify, handleApiError, refreshAll]
   );
 
   const uploadMedia = useCallback(
@@ -442,9 +488,34 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
     [notify, handleApiError]
   );
 
-  const resetDemoData = useCallback(() => {
-    void refreshAll();
-  }, [refreshAll]);
+  const evaluatePost = useCallback(
+    async (input: {
+      title: string;
+      excerpt: string;
+      content_html: string;
+    }): Promise<PostEvaluationResult | null> => {
+      try {
+        const res = await clientApiFetch<PostEvaluationResult>(
+          "/api/v1/admin/posts/evaluate",
+          {
+            method: "POST",
+            body: JSON.stringify(input),
+          }
+        );
+        notify(
+          res.data.passed
+            ? `Quality check PASSED (${res.data.overall_percent.toFixed(1)}%)`
+            : `Quality check FAILED (${res.data.overall_percent.toFixed(1)}% < ${res.data.threshold}%)`,
+          !res.data.passed
+        );
+        return res.data;
+      } catch (err) {
+        handleApiError(err, "Failed to evaluate article quality");
+        return null;
+      }
+    },
+    [notify, handleApiError]
+  );
 
   return (
     <AdminContext.Provider
@@ -453,6 +524,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         hydrated,
         loading,
         apiConnected,
+        dataReady: state.stats !== null,
         refreshAll,
         savePost,
         deletePost,
@@ -467,7 +539,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         saveUser,
         deleteUser,
         uploadMedia,
-        resetDemoData,
+        evaluatePost,
         notify,
       }}
     >
