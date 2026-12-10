@@ -24,6 +24,7 @@ import {
 import { useAuth } from "@/components/providers/AuthProvider";
 import { ApiError } from "@/lib/http";
 import { useAdminStore } from "./AdminStoreProvider";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -80,9 +81,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen items-center justify-center bg-[#f4f4f4] px-4 py-12">
         <div className="w-full max-w-md border border-[#e2e2e2] bg-white p-8 shadow-sm sm:p-10">
           <div className="flex items-center gap-2">
-            <span className="font-display text-xl font-black tracking-tight text-black">
-              SUNFLOWER
-            </span>
+            <BrandLogo className="w-[220px]" />
             <span className="bg-[#e4a41e] px-2 py-0.5 font-ui text-[10px] font-extrabold uppercase tracking-wider text-black">
               CMS
             </span>
@@ -177,10 +176,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const sidebarContent = (
     <div className="flex h-full flex-col bg-black text-white">
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
-        <Link href="/admin" className="flex items-baseline gap-1.5">
-          <span className="font-display text-lg font-black tracking-tight text-white">
-            SUNFLOWER
-          </span>
+        <Link href="/admin" className="flex min-w-0 items-center gap-1.5">
+          <BrandLogo onDark className="w-[154px]" />
           <span className="bg-[#e4a41e] px-1.5 py-0.5 font-ui text-[10px] font-extrabold uppercase tracking-wider text-black">
             CMS
           </span>
@@ -293,7 +290,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 Editorial Console
               </p>
               <p className="font-display text-sm font-black text-black">
-                Sunflower News Admin
+                WonderBuzz365 Admin
               </p>
             </div>
           </div>

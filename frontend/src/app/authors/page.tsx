@@ -2,31 +2,35 @@ import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Award, ChevronRight } from "lucide-react";
-import { fetchAllCategories, fetchTopAuthors } from "@/lib/api";
+import { fetchAllCategories, fetchPageAds, fetchTopAuthors } from "@/lib/api";
 import { AuthorsLeaderboardClient } from "@/components/authors/AuthorsLeaderboardClient";
-import { AdSlot } from "@/components/shared/AdSlot";
+import { AdCreative } from "@/components/shared/AdCreative";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Top Authors",
   description:
-    "Discover the top journalists on Sunflower News ranked by reader-favorited stories and readership.",
+    "Discover the top journalists on WonderBuzz365 ranked by reader-favorited stories and readership.",
 };
 
 export default async function TopAuthorsPage() {
-  const [topAuthors, categories] = await Promise.all([
+  const [topAuthors, categories, ads] = await Promise.all([
     fetchTopAuthors(),
     fetchAllCategories(),
+    fetchPageAds("Authors"),
   ]);
+  const topAd = ads.find((ad) => ad.slotId === "authors-top-leaderboard");
 
   return (
     <div className="bg-white">
-      <div className="border-b border-[#eaeaea] bg-[#fafafa] py-4">
-        <div className="container-editorial">
-          <AdSlot slotId="authors-top-leaderboard" variant="leaderboard" />
+      {topAd && (
+        <div className="border-b border-[#eaeaea] bg-[#fafafa] py-4">
+          <div className="container-editorial">
+            <AdCreative ad={topAd} variant="leaderboard" />
+          </div>
         </div>
-      </div>
+      )}
 
       <section className="border-b border-[#eaeaea] bg-[#fafafa] py-10 lg:py-14">
         <div className="container-editorial">
@@ -50,7 +54,7 @@ export default async function TopAuthorsPage() {
           </h1>
           <p className="mt-3 max-w-2xl font-serif text-base leading-relaxed text-[#555555]">
             Meet the reporters and visual storytellers whose dispatches readers save, revisit, and
-            share most often across Sunflower News.
+            share most often across WonderBuzz365.
           </p>
         </div>
       </section>

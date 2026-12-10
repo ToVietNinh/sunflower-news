@@ -4,7 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { BookmarkProvider } from "@/components/providers/BookmarkProvider";
 import { SiteChrome } from "@/components/layout/SiteChrome";
-import { fetchAllArticles, fetchAllCategories, fetchHomeAds, fetchHomeData } from "@/lib/api";
+import { fetchActiveAds, fetchAllArticles, fetchAllCategories, fetchHomeData } from "@/lib/api";
 
 const epilogue = Epilogue({
   subsets: ["latin"],
@@ -30,15 +30,15 @@ const redHatDisplay = Red_Hat_Display({
 
 export const metadata: Metadata = {
   title: {
-    default: "Sunflower News — Independent Journalism, Culture & Innovation",
-    template: "%s | Sunflower News",
+    default: "WonderBuzz365 — Independent Journalism, Culture & Innovation",
+    template: "%s | WonderBuzz365",
   },
   description:
     "Where voices unite, stories flourish, and community thrives. Local news, education, practical innovation, food & travel, and visual dispatches.",
   openGraph: {
     type: "website",
-    siteName: "Sunflower News",
-    title: "Sunflower News — Independent Journalism, Culture & Innovation",
+    siteName: "WonderBuzz365",
+    title: "WonderBuzz365 — Independent Journalism, Culture & Innovation",
     description:
       "Independent digital newspaper covering local reporting, education, innovation, food & travel, and documentary video dispatches.",
   },
@@ -53,7 +53,7 @@ export default async function RootLayout({
     fetchAllCategories().catch(() => []),
     fetchAllArticles().catch(() => []),
     fetchHomeData().catch(() => null),
-    fetchHomeAds(),
+    fetchActiveAds(),
   ]);
 
   return (
@@ -68,7 +68,7 @@ export default async function RootLayout({
               categories={categories}
               allArticles={allArticles}
               trending={homeData?.trending ?? []}
-              homeAnchorAd={ads.find((ad) => ad.slotId === "global-sticky-bottom") ?? null}
+              anchorAd={ads.find((ad) => ad.page === "Global" && ad.slotId === "global-sticky-bottom") ?? null}
             >
               {children}
             </SiteChrome>

@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: TagPageProps): Promise<Metada
   if (!data) return { title: "Topic Not Found" };
   return {
     title: `#${data.tag.name}`,
-    description: `All stories tagged with ${data.tag.name} on Sunflower News.`,
+    description: `All stories tagged with ${data.tag.name} on WonderBuzz365.`,
   };
 }
 

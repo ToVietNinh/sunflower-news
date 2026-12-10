@@ -3,14 +3,14 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ChevronRight, Clock, Eye, Play } from "lucide-react";
-import { fetchArticleDetail, formatPublishDate, formatViews } from "@/lib/api";
+import { fetchArticleAds, fetchArticleDetail, formatPublishDate, formatViews } from "@/lib/api";
 import { ReadingProgressBar } from "@/components/article/ReadingProgressBar";
 import { StickyShareBar } from "@/components/article/StickyShareBar";
 import { ArticleBodyWithLightbox } from "@/components/article/ArticleBodyWithLightbox";
 import { ViewTracker } from "@/components/article/ViewTracker";
 import { BookmarkButton } from "@/components/shared/BookmarkButton";
 import { ArticleCard } from "@/components/shared/ArticleCard";
-import { AdSlot } from "@/components/shared/AdSlot";
+import { AdCreative } from "@/components/shared/AdCreative";
 import { SectionHeader } from "@/components/home/SectionHeader";
 
 export const dynamic = "force-dynamic";
@@ -49,14 +49,24 @@ function splitArticleHtmlForAd(html: string): [string, string] {
 
 export default async function ArticleDetailPage({ params }: ArticlePageProps) {
   const { slug } = await params;
-  const data = await fetchArticleDetail(slug);
+  const [data, ads] = await Promise.all([fetchArticleDetail(slug), fetchArticleAds()]);
 
   if (!data) {
     notFound();
   }
 
   const { article, related, trending } = data;
-  const [firstHalfHtml, secondHalfHtml] = splitArticleHtmlForAd(article.content_html);
+  const placements = new Map(ads.map((ad) => [ad.slotId, ad]));
+  const topAd = placements.get("article-top-leaderboard");
+  const middleAd = placements.get("article-in-content-mid");
+  const afterContentAd = placements.get("article-after-content");
+  const sidebarTopAd = placements.get("article-sidebar-top");
+  const sidebarStickyAd = placements.get("article-sidebar-sticky");
+  const hasSidebarAds = Boolean(sidebarTopAd || sidebarStickyAd);
+  const showSidebar = hasSidebarAds || trending.length > 0;
+  const [firstHalfHtml, secondHalfHtml] = middleAd
+    ? splitArticleHtmlForAd(article.content_html)
+    : [article.content_html, ""];
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -71,7 +81,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
     },
     publisher: {
       "@type": "Organization",
-      name: "Sunflower News",
+      name: "WonderBuzz365",
     },
   };
 
@@ -85,12 +95,13 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
       />
 
       <article className="bg-white">
-        {/* TOP LEADERBOARD AD SLOT */}
-        <div className="border-b border-[#eaeaea] bg-[#fafafa] py-4">
-          <div className="container-editorial">
-            <AdSlot slotId="article-top-leaderboard" variant="leaderboard" />
+        {topAd && (
+          <div className="border-b border-[#eaeaea] bg-[#fafafa] py-4">
+            <div className="container-editorial">
+              <AdCreative ad={topAd} variant="leaderboard" />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* ROW 1: SPLIT HERO HEADER (6-6) */}
         <header className="border-b border-[#eaeaea] bg-[#fafafa] py-8 lg:py-12">
@@ -212,22 +223,22 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
               </aside>
 
               {/* Center Reading Column */}
-              <div className="order-1 lg:order-2 lg:col-span-7">
+              <div className={`order-1 lg:order-2 ${hasSidebarAds ? "lg:col-span-7" : "mx-auto w-full max-w-4xl lg:col-span-10"}`}>
                 <ArticleBodyWithLightbox html={firstHalfHtml} />
 
-                {/* MID-CONTENT IN-ARTICLE AD SLOT */}
-                {secondHalfHtml && (
+                {middleAd && secondHalfHtml && (
                   <div className="my-8 border-y border-[#eaeaea] bg-[#fafafa] px-4 py-6">
-                    <AdSlot slotId="article-in-content-mid" variant="in-article" />
+                    <AdCreative ad={middleAd} variant="in-article" />
                   </div>
                 )}
 
                 {secondHalfHtml && <ArticleBodyWithLightbox html={secondHalfHtml} />}
 
-                {/* END-OF-ARTICLE AD SLOT */}
-                <div className="mt-8 border-y border-[#eaeaea] bg-[#fafafa] px-4 py-6">
-                  <AdSlot slotId="article-after-content" variant="in-article" />
-                </div>
+                {afterContentAd && (
+                  <div className="mt-8 border-y border-[#eaeaea] bg-[#fafafa] px-4 py-6">
+                    <AdCreative ad={afterContentAd} variant="in-article" />
+                  </div>
+                )}
 
                 {/* Tags Row */}
                 {article.tags.length > 0 && (
@@ -281,46 +292,50 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                 </div>
               </div>
 
-              {/* Right Sidebar: Top 300x250 Ad + Trending Now + Sticky 300x600 Ad */}
-              <aside className="order-3 lg:col-span-3">
-                <div className="space-y-8">
-                  {/* Top Sidebar Rectangle Ad */}
-                  <AdSlot slotId="article-sidebar-top" variant="rectangle" />
+              {showSidebar && (
+                <aside className={`order-3 ${hasSidebarAds ? "lg:col-span-3" : "lg:col-span-10 lg:col-start-3"}`}>
+                  <div className="space-y-8">
+                    {sidebarTopAd && <AdCreative ad={sidebarTopAd} variant="rectangle" />}
 
-                  {/* Trending Numbered List */}
-                  <div className="border-t-2 border-black pt-4">
-                    <h3 className="font-display text-base font-black uppercase tracking-wider text-black">
-                      Trending Now
-                    </h3>
-                    <div className="mt-4 divide-y divide-[#eaeaea]">
-                      {trending.map((item, idx) => (
-                        <Link
-                          key={item.id}
-                          href={`/${item.slug}`}
-                          className="group flex items-start gap-3.5 py-3.5 first:pt-1"
-                        >
-                          <span className="font-display text-2xl font-black leading-none text-[#e4a41e]">
-                            {String(idx + 1).padStart(2, "0")}
-                          </span>
-                          <div>
-                            <span className="font-ui text-[11px] font-bold uppercase tracking-wider text-[#504bdc]">
-                              {item.category.name}
-                            </span>
-                            <h4 className="mt-0.5 font-display text-sm font-bold leading-snug text-black transition-colors group-hover:text-[#504bdc] line-clamp-2">
-                              {item.title}
-                            </h4>
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
+                    {trending.length > 0 && (
+                      <div className="border-t-2 border-black pt-4">
+                        <h3 className="font-display text-base font-black uppercase tracking-wider text-black">
+                          Trending Now
+                        </h3>
+                        <div className={hasSidebarAds
+                          ? "mt-4 divide-y divide-[#eaeaea]"
+                          : "mt-4 grid grid-cols-1 gap-x-6 sm:grid-cols-2 lg:grid-cols-3"}>
+                          {trending.map((item, idx) => (
+                            <Link
+                              key={item.id}
+                              href={`/${item.slug}`}
+                              className="group flex items-start gap-3.5 py-3.5"
+                            >
+                              <span className="font-display text-2xl font-black leading-none text-[#e4a41e]">
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                              <div>
+                                <span className="font-ui text-[11px] font-bold uppercase tracking-wider text-[#504bdc]">
+                                  {item.category.name}
+                                </span>
+                                <h4 className="mt-0.5 font-display text-sm font-bold leading-snug text-black transition-colors group-hover:text-[#504bdc] line-clamp-2">
+                                  {item.title}
+                                </h4>
+                              </div>
+                            </Link>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
-                  {/* Sticky Half-Page 300x600 Skyscraper Ad */}
-                  <div className="lg:sticky lg:top-24">
-                    <AdSlot slotId="article-sidebar-sticky" variant="halfpage" />
+                    {sidebarStickyAd && (
+                      <div className="lg:sticky lg:top-24">
+                        <AdCreative ad={sidebarStickyAd} variant="halfpage" />
+                      </div>
+                    )}
                   </div>
-                </div>
-              </aside>
+                </aside>
+              )}
             </div>
           </div>
         </section>

@@ -3,9 +3,9 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
-import { fetchCategoryPageData } from "@/lib/api";
+import { fetchCategoryPageData, fetchPageAds } from "@/lib/api";
 import { ArticleCard } from "@/components/shared/ArticleCard";
-import { AdSlot } from "@/components/shared/AdSlot";
+import { AdCreative } from "@/components/shared/AdCreative";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
-  const data = await fetchCategoryPageData(slug);
+  const [data, ads] = await Promise.all([fetchCategoryPageData(slug), fetchPageAds("Category")]);
 
   if (!data) {
     notFound();
@@ -33,15 +33,20 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
 
   const { category, sibling_categories, featured, articles } = data;
   const isVideoSection = category.slug === "videos";
+  const topAd = ads.find((ad) => ad.slotId === "category-top-leaderboard");
+  const sidebarTopAd = ads.find((ad) => ad.slotId === "category-sidebar-top");
+  const sidebarStickyAd = ads.find((ad) => ad.slotId === "category-sidebar-sticky");
+  const hasSidebarAds = Boolean(sidebarTopAd || sidebarStickyAd);
 
   return (
     <div className="bg-white">
-      {/* TOP LEADERBOARD AD SLOT */}
-      <div className="border-b border-[#eaeaea] bg-[#fafafa] py-4">
-        <div className="container-editorial">
-          <AdSlot slotId="category-top-leaderboard" variant="leaderboard" />
+      {topAd && (
+        <div className="border-b border-[#eaeaea] bg-[#fafafa] py-4">
+          <div className="container-editorial">
+            <AdCreative ad={topAd} variant="leaderboard" />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ROW 1: CATEGORY HEADER + SIBLING CATEGORIES TABS */}
       <section className="border-b border-[#eaeaea] bg-[#fafafa] py-10 lg:py-12">
@@ -133,19 +138,23 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-            <div className="grid grid-cols-1 gap-x-7 gap-y-10 sm:grid-cols-2 lg:col-span-9">
+          <div className={hasSidebarAds ? "grid grid-cols-1 gap-10 lg:grid-cols-12" : ""}>
+            <div className={`grid grid-cols-1 gap-x-7 gap-y-10 sm:grid-cols-2 ${hasSidebarAds ? "lg:col-span-9" : "lg:grid-cols-3"}`}>
               {articles.map((art) => (
                 <ArticleCard key={art.id} article={art} variant="standard" showExcerpt />
               ))}
             </div>
 
-            <aside className="space-y-8 lg:col-span-3">
-              <AdSlot slotId="category-sidebar-top" variant="rectangle" />
-              <div className="lg:sticky lg:top-24">
-                <AdSlot slotId="category-sidebar-sticky" variant="halfpage" />
-              </div>
-            </aside>
+            {hasSidebarAds && (
+              <aside aria-label="Advertisement" className="space-y-8 lg:col-span-3">
+                {sidebarTopAd && <AdCreative ad={sidebarTopAd} variant="rectangle" />}
+                {sidebarStickyAd && (
+                  <div className="lg:sticky lg:top-24">
+                    <AdCreative ad={sidebarStickyAd} variant="halfpage" />
+                  </div>
+                )}
+              </aside>
+            )}
           </div>
         </div>
       </section>

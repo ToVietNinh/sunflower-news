@@ -5,7 +5,7 @@ import { NewsletterForm } from "@/components/shared/NewsletterForm";
 
 export const metadata: Metadata = {
   title: "Newsletter",
-  description: "Subscribe to Sunflower News for our latest stories and weekend editorial digests.",
+  description: "Subscribe to WonderBuzz365 for our latest stories and weekend editorial digests.",
 };
 
 const BENEFITS = [
@@ -22,7 +22,7 @@ export default function NewsletterPage() {
         <div className="container-editorial max-w-4xl">
           <div className="inline-flex items-center gap-2 bg-black px-3 py-1 font-ui text-xs font-bold uppercase tracking-widest text-[#e4a41e]">
             <Mail className="h-3.5 w-3.5" />
-            <span>Sunflower Newsletter</span>
+            <span>WonderBuzz365letter</span>
           </div>
 
           <h1 className="mt-5 font-display text-3xl font-black leading-[1.12] tracking-tight text-black sm:text-5xl">

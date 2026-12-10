@@ -38,7 +38,7 @@ export default function AdminUsersPage() {
         status: "active",
         avatar_url:
           "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80",
-        bio: bio.trim() || "Journalist at Sunflower News.",
+        bio: bio.trim() || "Journalist at WonderBuzz365.",
       });
       if (ok) {
         setName("");

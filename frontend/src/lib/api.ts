@@ -13,16 +13,26 @@ import { cache } from "react";
 import { ApiError, serverApiGet } from "./http";
 import { hasAdCreative } from "./ads";
 
-export const fetchHomeAds = cache(async (): Promise<AdPlacement[]> => {
+export const fetchActiveAds = cache(async (): Promise<AdPlacement[]> => {
   try {
     const response = await serverApiGet<AdPlacement[]>("/api/v1/ads");
-    return (response?.data ?? []).filter(
-      (ad) => (ad.page === "Homepage" || ad.page === "Global") && hasAdCreative(ad)
-    );
+    return (response?.data ?? []).filter(hasAdCreative);
   } catch {
     return [];
   }
 });
+
+export async function fetchPageAds(page: string): Promise<AdPlacement[]> {
+  return (await fetchActiveAds()).filter((ad) => ad.page === page || ad.page === "Global");
+}
+
+export async function fetchHomeAds(): Promise<AdPlacement[]> {
+  return fetchPageAds("Homepage");
+}
+
+export async function fetchArticleAds(): Promise<AdPlacement[]> {
+  return fetchPageAds("Article");
+}
 
 export function formatPublishDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", {

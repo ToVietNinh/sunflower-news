@@ -145,7 +145,7 @@ export default function AdminAdsPage() {
                     </button>
                   </div>
                   <p className="mt-1.5 font-ui text-xs text-[#777777]">
-                    Paste the complete HTML embed or sponsor banner. Empty or paused placements are hidden on the homepage.
+                    Paste the complete HTML embed or sponsor banner. Empty or paused placements are hidden across the website.
                   </p>
                 </div>
               </div>

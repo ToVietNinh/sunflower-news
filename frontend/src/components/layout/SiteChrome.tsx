@@ -6,12 +6,13 @@ import type { AdPlacement, Article, Category } from "@/types/news";
 import { SiteHeader } from "./SiteHeader";
 import { SiteFooter } from "./SiteFooter";
 import { StickyBottomAd } from "@/components/shared/StickyBottomAd";
+import { hasAdCreative } from "@/lib/ads";
 
 interface SiteChromeProps {
   categories: Category[];
   allArticles: Article[];
   trending: Article[];
-  homeAnchorAd: AdPlacement | null;
+  anchorAd: AdPlacement | null;
   children: React.ReactNode;
 }
 
@@ -19,18 +20,15 @@ export function SiteChrome({
   categories,
   allArticles,
   trending,
-  homeAnchorAd,
+  anchorAd,
   children,
 }: SiteChromeProps) {
   const pathname = usePathname();
   const isAdmin = pathname.startsWith("/admin");
   const isHome = pathname === "/";
   const [anchorDismissed, setAnchorDismissed] = useState(false);
-  const showHomeAnchor = homeAnchorAd !== null && !anchorDismissed;
-  let footerSpacing = "pb-[68px] md:pb-[90px]";
-  if (isHome) {
-    footerSpacing = showHomeAnchor ? "pb-[94px] md:pb-[134px]" : "";
-  }
+  const showAnchor = anchorAd !== null && hasAdCreative(anchorAd) && !anchorDismissed;
+  const footerSpacing = showAnchor ? "pb-[94px] md:pb-[134px]" : "";
 
   if (isAdmin) {
     return <>{children}</>;
@@ -43,11 +41,9 @@ export function SiteChrome({
       <div className={footerSpacing}>
         <SiteFooter categories={categories} trending={trending} />
       </div>
-      {isHome ? (
-        showHomeAnchor && (
-          <StickyBottomAd key="home-anchor" ad={homeAnchorAd} onDismiss={() => setAnchorDismissed(true)} />
-        )
-      ) : <StickyBottomAd key="default-anchor" />}
+      {showAnchor && (
+        <StickyBottomAd ad={anchorAd} onDismiss={() => setAnchorDismissed(true)} />
+      )}
     </>
   );
 }

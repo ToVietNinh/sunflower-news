@@ -110,7 +110,7 @@ export function ContactForm() {
           rows={5}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder="Write your note to the Sunflower News desk..."
+          placeholder="Write your note to the WonderBuzz365 desk..."
           className="w-full border border-[#d8d8d8] bg-white p-3.5 font-ui text-sm outline-none focus:border-[#504bdc]"
         />
       </div>

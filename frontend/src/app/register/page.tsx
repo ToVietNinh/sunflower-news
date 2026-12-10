@@ -45,7 +45,7 @@ export default function RegisterPage() {
       <div className="container-editorial max-w-md">
         <div className="border border-[#eaeaea] bg-white p-8 shadow-xs sm:p-10">
           <span className="font-ui text-xs font-bold uppercase tracking-widest text-[#504bdc]">
-            Join Sunflower News
+            Join WonderBuzz365
           </span>
           <h1 className="mt-2 font-display text-3xl font-black text-black">Create Account</h1>
           <p className="mt-2 font-ui text-sm text-[#666666]">

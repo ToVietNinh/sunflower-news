@@ -19,6 +19,7 @@ import { useBookmarks } from "@/components/providers/BookmarkProvider";
 import { NewsletterForm } from "@/components/shared/NewsletterForm";
 import { formatPublishDate } from "@/lib/api";
 import { clientApiFetch } from "@/lib/http";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 
 interface SiteHeaderProps {
   categories: Category[];
@@ -280,14 +281,8 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
               <Menu className="h-5 w-5" />
             </button>
 
-            <Link href="/" className="group flex items-baseline gap-1.5">
-              <span className="font-display text-xl font-black tracking-tight text-black sm:text-2xl lg:text-[27px]">
-                SUNFLOWER
-              </span>
-              <span className="font-display text-xl font-black tracking-tight text-[#504bdc] transition-colors group-hover:text-black sm:text-2xl lg:text-[27px]">
-                NEWS
-              </span>
-              <span className="ml-0.5 inline-block h-2 w-2 rounded-full bg-[#e4a41e]" />
+            <Link href="/" className="block min-w-0 shrink-0">
+              <BrandLogo className="w-[145px] min-[375px]:w-[185px] sm:w-[240px] lg:w-[280px]" />
             </Link>
           </div>
 
@@ -506,9 +501,9 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
               <Link
                 href="/"
                 onClick={() => setDrawerOpen(false)}
-                className="font-display text-xl font-black tracking-tight text-black"
+                className="block min-w-0"
               >
-                SUNFLOWER <span className="text-[#504bdc]">NEWS</span>
+                <BrandLogo className="w-[220px] sm:w-[264px]" />
               </Link>
               <button
                 type="button"
@@ -526,7 +521,7 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Sunflower News..."
+                placeholder="Search WonderBuzz365..."
                 className="h-11 flex-1 px-3.5 font-ui text-sm outline-none"
               />
               <button
@@ -637,7 +632,7 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
             </div>
 
             <div className="mt-auto pt-8 text-xs text-[#777777]">
-              © {new Date().getFullYear()} Sunflower News. All rights reserved.
+              © {new Date().getFullYear()} WonderBuzz365. All rights reserved.
             </div>
           </div>
         </div>

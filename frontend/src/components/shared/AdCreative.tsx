@@ -1,9 +1,12 @@
 import type { AdPlacement } from "@/types/news";
+import { hasAdCreative } from "@/lib/ads";
 
 const FRAME_SIZES = {
   leaderboard: "h-[100px] max-w-[970px] md:h-[90px]",
   billboard: "h-[250px] max-w-[970px]",
   halfpage: "h-[250px] max-w-[300px] lg:h-[600px]",
+  rectangle: "h-[250px] max-w-[336px]",
+  "in-article": "h-[250px] max-w-[728px]",
   anchor: "h-[50px] max-w-[320px] md:h-[90px] md:max-w-[728px]",
 };
 
@@ -14,6 +17,8 @@ export function AdCreative({
   ad: AdPlacement;
   variant: keyof typeof FRAME_SIZES;
 }) {
+  if (!hasAdCreative(ad)) return null;
+
   return (
     <div data-ad-slot={ad.slotId} className="flex w-full flex-col items-center gap-1.5">
       <span className="font-ui text-[10px] uppercase tracking-widest text-[#777777]">

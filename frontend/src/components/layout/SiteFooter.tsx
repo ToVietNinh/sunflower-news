@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowUp } from "lucide-react";
 import type { Article, Category } from "@/types/news";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 
 interface SiteFooterProps {
   categories: Category[];
@@ -22,16 +23,11 @@ export function SiteFooter({ categories, trending }: SiteFooterProps) {
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-12 lg:gap-8">
           {/* Col 1: Brand & Mission */}
           <div className="lg:col-span-3">
-            <Link href="/" className="inline-flex items-baseline gap-1.5">
-              <span className="font-display text-2xl font-black tracking-tight text-white">
-                SUNFLOWER
-              </span>
-              <span className="font-display text-2xl font-black tracking-tight text-[#e4a41e]">
-                NEWS
-              </span>
+            <Link href="/" className="inline-block max-w-full">
+              <BrandLogo onDark className="w-[264px]" />
             </Link>
             <p className="mt-4 font-serif text-sm leading-[1.8] text-white/70">
-              Sunflower News — Where voices unite, stories flourish, and community thrives through
+              WonderBuzz365 — Where voices unite, stories flourish, and community thrives through
               open dialogue, rigorous reporting, and meaningful connections.
             </p>
           </div>
@@ -125,7 +121,7 @@ export function SiteFooter({ categories, trending }: SiteFooterProps) {
       <div className="border-t border-white/15">
         <div className="container-editorial flex flex-col items-center justify-between gap-4 py-6 text-xs text-white/60 sm:flex-row">
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            <span>© {new Date().getFullYear()} Sunflower News. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} WonderBuzz365. All rights reserved.</span>
             <Link href="/p/privacy-policy" className="hover:text-white">
               Privacy
             </Link>

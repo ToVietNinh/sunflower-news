@@ -5,7 +5,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 
 export const metadata: Metadata = {
   title: {
-    default: "Admin CMS | Sunflower News",
+    default: "Admin CMS | WonderBuzz365",
     template: "%s | Admin CMS",
   },
   robots: { index: false, follow: false },

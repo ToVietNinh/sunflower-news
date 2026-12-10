@@ -64,7 +64,7 @@ export function NewsletterForm({
         <div>
           <p className="font-display text-sm font-bold">You&apos;re on the list!</p>
           <p className={`mt-0.5 text-xs ${dark ? "text-white/75" : "text-[#555555]"}`}>
-            We&apos;ve added <strong>{email}</strong> to the Sunflower News newsletter.
+            We&apos;ve added <strong>{email}</strong> to the WonderBuzz365 newsletter.
           </p>
         </div>
       </div>
