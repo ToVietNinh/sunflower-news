@@ -23,6 +23,13 @@ type Config struct {
 	BenchModel          string
 	BenchPassThreshold  float64
 	BenchTimeoutSeconds int
+	FrontendURL         string
+	SMTPHost            string
+	SMTPPort            int
+	SMTPUsername        string
+	SMTPPassword        string
+	SMTPFrom            string
+	SMTPTLSMode         string
 }
 
 // Load reads environment variables, loading backend/.env first and falling back to ../.env (project root).
@@ -62,6 +69,13 @@ func Load() Config {
 		BenchModel:          getEnv("BENCH_MODEL", "qwen3:4b"),
 		BenchPassThreshold:  getEnvFloat("BENCH_PASS_THRESHOLD", 90.0),
 		BenchTimeoutSeconds: getEnvInt("BENCH_TIMEOUT_SECONDS", 180),
+		FrontendURL:         getEnv("FRONTEND_URL", "http://localhost:3000"),
+		SMTPHost:            getEnv("SMTP_HOST", ""),
+		SMTPPort:            getEnvInt("SMTP_PORT", 587),
+		SMTPUsername:        getEnv("SMTP_USERNAME", ""),
+		SMTPPassword:        getEnv("SMTP_PASSWORD", ""),
+		SMTPFrom:            getEnv("SMTP_FROM", ""),
+		SMTPTLSMode:         strings.ToLower(getEnv("SMTP_TLS_MODE", "starttls")),
 	}
 }
 

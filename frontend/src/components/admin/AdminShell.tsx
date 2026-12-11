@@ -103,6 +103,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
+          <Link href="/forgot-password" className="mt-4 inline-block font-ui text-xs font-semibold text-[#504bdc] hover:text-black">Forgot password?</Link>
           <form onSubmit={handleAdminSignIn} className="mt-6 space-y-4">
             <div>
               <label className="mb-1 block font-ui text-xs font-bold uppercase tracking-wider text-black">
@@ -226,6 +227,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="space-y-2 border-t border-white/10 p-4">
+        <Link
+          href="/account/password"
+          onClick={() => setMobileNavOpen(false)}
+          className="flex items-center justify-between px-3 py-2 font-ui text-xs text-white/70 transition-colors hover:text-white"
+        >
+          <span>Change Password</span>
+          <Lock className="h-3.5 w-3.5" />
+        </Link>
         <Link
           href="/"
           target="_blank"

@@ -19,9 +19,12 @@ interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   isStaff: boolean;
+  passwordChanged: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
   register: (name: string, email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  resetPassword: (token: string, password: string) => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
@@ -30,6 +33,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [passwordChanged, setPasswordChanged] = useState(false);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -67,6 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password }),
     });
     setStoredToken(res.data.token);
+    setPasswordChanged(false);
     setUser(res.data.user);
     return res.data.user;
   }, []);
@@ -81,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       );
       setStoredToken(res.data.token);
+      setPasswordChanged(false);
       setUser(res.data.user);
       return res.data.user;
     },
@@ -98,6 +104,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    await clientApiFetch("/api/v1/auth/password", {
+      method: "PUT",
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    });
+    setStoredToken(null);
+    setPasswordChanged(true);
+    setUser(null);
+  }, []);
+
+  const resetPassword = useCallback(async (token: string, password: string) => {
+    await clientApiFetch("/api/v1/auth/reset-password", {
+      method: "POST", body: JSON.stringify({ token, password }),
+    });
+    setStoredToken(null);
+    setPasswordChanged(false);
+    setUser(null);
+  }, []);
+
   const isStaff =
     user?.system_role === "admin" ||
     user?.system_role === "editor" ||
@@ -105,7 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, isStaff, login, register, logout, refreshUser }}
+      value={{ user, loading, isStaff, passwordChanged, login, register, logout, changePassword, resetPassword, refreshUser }}
     >
       {children}
     </AuthContext.Provider>

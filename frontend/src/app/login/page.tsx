@@ -90,6 +90,9 @@ export default function LoginPage() {
                 className="h-11 w-full border border-[#d8d8d8] px-3.5 font-ui text-sm outline-none focus:border-[#504bdc]"
               />
             </div>
+            <Link href="/forgot-password" className="block text-right font-ui text-xs font-semibold text-[#504bdc] hover:text-black">
+              Forgot password?
+            </Link>
             <button
               type="submit"
               disabled={submitting}

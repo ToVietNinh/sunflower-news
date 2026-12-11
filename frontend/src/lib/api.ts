@@ -1,5 +1,6 @@
 import type {
   Article,
+  NavigationArticle,
   AdPlacement,
   ArticleDetailData,
   Author,
@@ -96,4 +97,8 @@ export async function fetchTagPageData(slug: string) {
 export async function fetchStaticPage(slug: string): Promise<StaticPage | null> {
   const res = await serverApiGet<StaticPage>(`/api/v1/pages/${encodeURIComponent(slug)}`);
   return res?.data ?? null;
+}
+
+export async function fetchNavigation(): Promise<{ articles: NavigationArticle[]; trending: NavigationArticle[] }> {
+  return (await serverApiGet<{ articles: NavigationArticle[]; trending: NavigationArticle[] }>("/api/v1/navigation"))?.data ?? { articles: [], trending: [] };
 }

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"sunflower-news/backend/internal/auth"
@@ -17,9 +18,10 @@ import (
 )
 
 type AuthHandler struct {
-	repo  *repository.NewsRepository
-	auth  *auth.Manager
-	cache *cache.MemoryCache
+	repo     *repository.NewsRepository
+	auth     *auth.Manager
+	cache    *cache.MemoryCache
+	recovery *passwordRecovery
 }
 
 type activeAccountKey struct{}
@@ -35,6 +37,9 @@ func (h *AuthHandler) RequireActiveAccount(next http.Handler) http.Handler {
 			writeError(w, http.StatusServiceUnavailable, "ACCOUNT_UNAVAILABLE", "Could not verify account")
 		case user.Status != "active":
 			writeError(w, http.StatusForbidden, "ACCOUNT_SUSPENDED", "This account is suspended")
+		case claims.SessionVersion != user.SessionVersion:
+			h.auth.ClearCookie(w)
+			writeError(w, http.StatusUnauthorized, "SESSION_REVOKED", "Your password has changed. Please sign in again.")
 		default:
 			ctx := auth.WithCurrentRole(r.Context(), user.SystemRole)
 			ctx = context.WithValue(ctx, activeAccountKey{}, user)
@@ -44,7 +49,7 @@ func (h *AuthHandler) RequireActiveAccount(next http.Handler) http.Handler {
 }
 
 func NewAuthHandler(repo *repository.NewsRepository, authMgr *auth.Manager, memCache *cache.MemoryCache) *AuthHandler {
-	return &AuthHandler{repo: repo, auth: authMgr, cache: memCache}
+	return &AuthHandler{repo: repo, auth: authMgr, cache: memCache, recovery: &passwordRecovery{slots: make(chan struct{}, 8), limits: make(map[string]resetLimit)}}
 }
 
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +99,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := h.auth.SignToken(user.ID, user.Email, user.Name, user.SystemRole, 7*24*time.Hour)
+	token, err := h.auth.SignToken(user.ID, user.Email, user.Name, user.SystemRole, user.SessionVersion, 7*24*time.Hour)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create session token")
 		return
@@ -127,7 +132,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := h.auth.SignToken(user.ID, user.Email, user.Name, user.SystemRole, 7*24*time.Hour)
+	token, err := h.auth.SignToken(user.ID, user.Email, user.Name, user.SystemRole, user.SessionVersion, 7*24*time.Hour)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create session token")
 		return
@@ -138,6 +143,50 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		"user":  user,
 		"token": token,
 	})
+}
+
+func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
+		return
+	}
+	if body.CurrentPassword == "" || len(body.CurrentPassword) > 72 || utf8.RuneCountInString(body.NewPassword) < 8 || len(body.NewPassword) > 72 {
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Enter your current password and a new password of at least 8 characters (up to 72 bytes)")
+		return
+	}
+	account := r.Context().Value(activeAccountKey{}).(*domain.Author)
+	user, err := h.repo.GetUserByEmail(r.Context(), account.Email)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "ACCOUNT_UNAVAILABLE", "Could not verify account")
+		return
+	}
+	if !auth.CheckPassword(user.PasswordHash, body.CurrentPassword) {
+		writeError(w, http.StatusBadRequest, "INCORRECT_PASSWORD", "Current password is incorrect")
+		return
+	}
+	if body.CurrentPassword == body.NewPassword {
+		writeError(w, http.StatusBadRequest, "PASSWORD_UNCHANGED", "Choose a different password from your current password")
+		return
+	}
+	hash, err := auth.HashPassword(body.NewPassword)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update password")
+		return
+	}
+	if err := h.repo.ChangePassword(r.Context(), user.ID, user.PasswordHash, hash); err != nil {
+		if errors.Is(err, repository.ErrConflict) {
+			writeError(w, http.StatusConflict, "PASSWORD_CHANGED", "Your account changed. Please sign in again and retry.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not update password")
+		return
+	}
+	h.auth.ClearCookie(w)
+	writeJSON(w, http.StatusOK, map[string]bool{"password_changed": true})
 }
 
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {

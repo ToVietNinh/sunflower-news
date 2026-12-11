@@ -3,6 +3,7 @@ export interface Author {
   name: string;
   slug: string;
   role: string;
+  system_role?: "admin" | "editor" | "author" | "reader";
   avatar_url: string;
   bio: string;
   twitter?: string;
@@ -127,3 +128,8 @@ export interface PostEvaluationResult {
   criteria: PostEvaluationCriterion[];
   evaluated_at: string;
 }
+
+export type NavigationArticle = Pick<Article, "id" | "title" | "slug" | "excerpt" | "featured_image" | "published_at"> & {
+  author: Pick<Author, "name">;
+  category: Pick<Category, "name" | "slug">;
+};

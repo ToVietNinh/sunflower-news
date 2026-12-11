@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,17 +13,19 @@ import {
   User,
   X,
 } from "lucide-react";
-import type { Article, Category } from "@/types/news";
+import type { NavigationArticle, Category } from "@/types/news";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useBookmarks } from "@/components/providers/BookmarkProvider";
 import { NewsletterForm } from "@/components/shared/NewsletterForm";
 import { formatPublishDate } from "@/lib/api";
 import { clientApiFetch } from "@/lib/http";
+import { ArticleImage } from "@/components/shared/ArticleImage";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 
 interface SiteHeaderProps {
   categories: Category[];
-  allArticles: Article[];
+  allArticles: NavigationArticle[];
   showSubscribe?: boolean;
 }
 
@@ -54,10 +56,13 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
+  const modalRef = useRef<HTMLDivElement>(null);
+  useModalFocus(modalRef, searchOpen || drawerOpen || subscribeOpen);
+  const navCategories = categories.filter((category) => category.show_in_nav);
   const [searchQuery, setSearchQuery] = useState("");
   const [remoteSearchState, setRemoteSearchState] = useState<{
     query: string;
-    results: Article[];
+    results: NavigationArticle[];
   } | null>(null);
 
   useEffect(() => {
@@ -68,7 +73,7 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const res = await clientApiFetch<Article[]>(
+        const res = await clientApiFetch<NavigationArticle[]>(
           `/api/v1/search?q=${encodeURIComponent(q)}&limit=6`
         );
         if (!cancelled && Array.isArray(res.data)) {
@@ -200,6 +205,13 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
                         >
                           Favorite Articles ({bookmarkCount})
                         </Link>
+                        <Link
+                          href="/account/password"
+                          onClick={() => setAccountOpen(false)}
+                          className="block border border-[#eaeaea] py-2 text-center font-ui text-xs font-bold uppercase tracking-wider text-black hover:border-black"
+                        >
+                          Change Password
+                        </Link>
                         <button
                           type="button"
                           onClick={async () => {
@@ -282,13 +294,13 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
             </button>
 
             <Link href="/" className="block min-w-0 shrink-0">
-              <BrandLogo className="w-[145px] min-[375px]:w-[185px] sm:w-[240px] lg:w-[280px]" />
+              <BrandLogo className="w-[145px] min-[375px]:w-[185px] sm:w-[240px] lg:w-[240px] min-[1440px]:w-[280px]" />
             </Link>
           </div>
 
           {/* Center: Desktop Category Navigation with Hover Mega Menu */}
-          <nav aria-label="Main navigation" className="hidden items-center gap-1 lg:flex">
-            {categories.map((c) => {
+          <nav aria-label="Main navigation" className="hidden min-w-0 items-center gap-1 min-[1440px]:flex">
+            {navCategories.map((c) => {
               const active = hoveredCat === c.slug;
               return (
                 <Link
@@ -347,7 +359,7 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
 
         {/* HOVER MEGA MENU PANEL (Desktop) */}
         {hoveredCat && megaMenuArticles.length > 0 && (
-          <div className="hidden border-t border-[#eaeaea] bg-white shadow-xl lg:block">
+          <div className="hidden border-t border-[#eaeaea] bg-white shadow-xl min-[1440px]:block">
             <div className="container-editorial py-7">
               <div className="mb-4 flex items-center justify-between">
                 <span className="font-ui text-xs font-bold uppercase tracking-widest text-[#777777]">
@@ -373,8 +385,9 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
                     className="group flex flex-col"
                   >
                     <div className="aspect-[16/10] w-full overflow-hidden bg-[#f4f4f4]">
-                      <img
+                      <ArticleImage
                         src={art.featured_image}
+                        sizes="(max-width: 767px) 80px, 280px"
                         alt={art.title}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
@@ -400,6 +413,11 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
           onClick={() => setSearchOpen(false)}
         >
           <div
+            ref={modalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search articles"
+            tabIndex={-1}
             className="w-full max-w-2xl bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -409,12 +427,12 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
             >
               <Search className="mr-3 h-5 w-5 text-[#504bdc]" />
               <input
-                autoFocus
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search headlines, topics, authors..."
-                className="flex-1 bg-transparent font-display text-base font-medium text-black outline-none placeholder:text-[#999999]"
+                aria-label="Search articles"
+                className="min-w-0 flex-1 bg-transparent font-display text-base font-medium text-black outline-none placeholder:text-[#999999]"
               />
               {searchQuery && (
                 <button
@@ -455,8 +473,9 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
                       onClick={() => setSearchOpen(false)}
                       className="group flex items-center gap-4 py-3"
                     >
-                      <img
+                      <ArticleImage
                         src={art.featured_image}
+                        sizes="(max-width: 767px) 80px, 280px"
                         alt={art.title}
                         className="h-14 w-20 shrink-0 object-cover bg-[#f4f4f4]"
                       />
@@ -494,6 +513,11 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
           onClick={() => setDrawerOpen(false)}
         >
           <div
+            ref={modalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            tabIndex={-1}
             className="flex h-full w-full max-w-md flex-col overflow-y-auto bg-white p-6 shadow-2xl sm:max-w-lg sm:p-8"
             onClick={(e) => e.stopPropagation()}
           >
@@ -522,7 +546,8 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search WonderBuzz365..."
-                className="h-11 flex-1 px-3.5 font-ui text-sm outline-none"
+                aria-label="Search articles"
+                className="h-11 min-w-0 flex-1 px-3.5 font-ui text-sm outline-none"
               />
               <button
                 type="submit"
@@ -540,7 +565,7 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
                   News Sections
                 </h3>
                 <ul className="space-y-2.5">
-                  {categories.map((c) => (
+                  {navCategories.map((c) => (
                     <li key={c.slug}>
                       <Link
                         href={`/category/${c.slug}`}
@@ -611,11 +636,11 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
                   </li>
                   <li>
                     <Link
-                      href="/login"
+                      href={user ? "/account/password" : "/login"}
                       onClick={() => setDrawerOpen(false)}
                       className="hover:text-[#504bdc]"
                     >
-                      Sign In / Register
+                      {user ? "Change Password" : "Sign In / Register"}
                     </Link>
                   </li>
                   <li>
@@ -645,6 +670,11 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
           onClick={() => setSubscribeOpen(false)}
         >
           <div
+            ref={modalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Subscribe"
+            tabIndex={-1}
             className="relative w-full max-w-xl bg-[#fdf2f1] p-7 shadow-2xl sm:p-10"
             onClick={(e) => e.stopPropagation()}
           >

@@ -41,6 +41,42 @@ func (h *PublicHandler) Health(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// GetNavigation supplies the small subset needed by persistent site chrome.
+func (h *PublicHandler) GetNavigation(w http.ResponseWriter, r *http.Request) {
+	const key = "public:navigation"
+	if cached, ok := h.cache.Get(key); ok {
+		writeJSON(w, http.StatusOK, cached)
+		return
+	}
+	payload := make(map[string]any)
+	for _, section := range []struct {
+		name, sort string
+		limit      int
+	}{
+		{"articles", "latest", 50}, {"trending", "trending", 3},
+	} {
+		posts, err := h.repo.FeedPosts(r.Context(), repository.PostFilter{
+			Status: "published", Sort: section.sort, Limit: section.limit, Summary: true,
+		})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Could not load navigation")
+			return
+		}
+		summaries := make([]map[string]any, 0, len(posts))
+		for _, post := range posts {
+			summaries = append(summaries, map[string]any{
+				"id": post.ID, "title": post.Title, "slug": post.Slug, "excerpt": post.Excerpt,
+				"featured_image": post.FeaturedImage, "published_at": post.PublishedAt,
+				"author":   map[string]any{"name": post.Author.Name},
+				"category": map[string]any{"name": post.Category.Name, "slug": post.Category.Slug},
+			})
+		}
+		payload[section.name] = summaries
+	}
+	h.cache.Set(key, payload, 45*time.Second)
+	writeJSON(w, http.StatusOK, payload)
+}
+
 func (h *PublicHandler) GetHome(w http.ResponseWriter, r *http.Request) {
 	const cacheKey = "public:home"
 	if cached, ok := h.cache.Get(cacheKey); ok {

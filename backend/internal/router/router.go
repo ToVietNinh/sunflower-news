@@ -15,6 +15,7 @@ import (
 	"sunflower-news/backend/internal/cache"
 	"sunflower-news/backend/internal/config"
 	"sunflower-news/backend/internal/handler"
+	"sunflower-news/backend/internal/mailer"
 	"sunflower-news/backend/internal/repository"
 )
 
@@ -44,6 +45,15 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 	authMgr := auth.NewManager(cfg.JWTSecret, cfg.Env == "production")
 	pubH := handler.NewPublicHandler(db, repo, memCache, viewBuf)
 	authH := handler.NewAuthHandler(repo, authMgr, memCache)
+	sender := &mailer.SMTP{Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, From: cfg.SMTPFrom, TLSMode: cfg.SMTPTLSMode}
+	// Plain SMTP is only available for local development mail capture.
+	if cfg.Env == "production" && cfg.SMTPTLSMode == "none" {
+		sender.Host = ""
+	}
+	if cfg.Env == "production" && !strings.HasPrefix(cfg.FrontendURL, "https://") {
+		cfg.FrontendURL = ""
+	}
+	authH.ConfigurePasswordRecovery(sender, cfg.FrontendURL)
 	adminH := handler.NewAdminHandler(repo, memCache, cfg.UploadDir, cfg.PublicURL, evaluator)
 
 	// Health check
@@ -56,6 +66,7 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 	r.Route("/api/v1", func(r chi.Router) {
 		// Public editorial routes
 		r.Get("/home", pubH.GetHome)
+		r.Get("/navigation", pubH.GetNavigation)
 		r.Get("/posts", pubH.ListPosts)
 		r.Post("/posts/lookup", pubH.LookupPosts)
 		r.Get("/posts/{slug}", pubH.GetPostBySlug)
@@ -74,6 +85,8 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 		// Auth routes
 		r.Post("/auth/register", authH.Register)
 		r.Post("/auth/login", authH.Login)
+		r.Post("/auth/forgot-password", authH.ForgotPassword)
+		r.Post("/auth/reset-password", authH.ResetPassword)
 		r.Post("/auth/logout", authH.Logout)
 
 		// Authenticated reader routes
@@ -81,6 +94,7 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 			r.Use(authMgr.RequireAuth)
 			r.Use(authH.RequireActiveAccount)
 			r.Get("/auth/me", authH.Me)
+			r.Put("/auth/password", authH.ChangePassword)
 			r.Get("/bookmarks", authH.ListBookmarks)
 			r.Get("/bookmarks/articles", authH.ListBookmarkedArticles)
 			r.Delete("/bookmarks", authH.ClearBookmarks)

@@ -1,12 +1,13 @@
 "use client";
 
 import React, { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import type { AdPlacement, Article, Category } from "@/types/news";
 import { clientApiFetch } from "@/lib/http";
 import { ArticleCard } from "@/components/shared/ArticleCard";
 import { AdCreative } from "@/components/shared/AdCreative";
+import { ArticleListSkeleton } from "@/components/shared/PageLoading";
 
 function SearchResultsContent({ ads }: { ads: AdPlacement[] }) {
   const topAd = ads.find((ad) => ad.slotId === "search-top-leaderboard");
@@ -14,12 +15,19 @@ function SearchResultsContent({ ads }: { ads: AdPlacement[] }) {
   const sidebarStickyAd = ads.find((ad) => ad.slotId === "search-sidebar-sticky");
   const hasSidebarAds = Boolean(sidebarTopAd || sidebarStickyAd);
   const searchParams = useSearchParams();
-  const router = useRouter();
   const initialQuery = searchParams.get("q") ?? "";
   const initialCat = searchParams.get("cat") ?? "all";
 
-  const [query, setQuery] = useState(initialQuery);
-  const [selectedCat, setSelectedCat] = useState(initialCat);
+  const query = initialQuery;
+  const selectedCat = initialCat;
+  function updateSearch(nextQuery: string, category: string, push = false) {
+    const params = new URLSearchParams();
+    if (nextQuery) params.set("q", nextQuery);
+    if (category !== "all") params.set("cat", category);
+    const url = `/search${params.size ? `?${params}` : ""}`;
+    if (push) window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  }
   const [categories, setCategories] = useState<Category[]>([]);
   const [remote, setRemote] = useState<{ key: string; articles: Article[]; failed?: boolean }>();
   const request = new URLSearchParams({ limit: "30" });
@@ -57,10 +65,7 @@ function SearchResultsContent({ ads }: { ads: AdPlacement[] }) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const params = new URLSearchParams();
-    if (query.trim()) params.set("q", query.trim());
-    if (selectedCat !== "all") params.set("cat", selectedCat);
-    router.replace(`/search${params.toString() ? `?${params.toString()}` : ""}`);
+    updateSearch(query, selectedCat, true);
   };
 
   return (
@@ -89,9 +94,10 @@ function SearchResultsContent({ ads }: { ads: AdPlacement[] }) {
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => updateSearch(e.target.value, selectedCat)}
               placeholder="Search headlines and articles…"
-              className="h-12 flex-1 px-4 font-ui text-sm outline-none"
+              aria-label="Search headlines and articles"
+              className="h-12 min-w-0 flex-1 px-4 font-ui text-sm outline-none"
             />
             <button
               type="submit"
@@ -105,7 +111,7 @@ function SearchResultsContent({ ads }: { ads: AdPlacement[] }) {
           <div className="mt-5 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setSelectedCat("all")}
+              onClick={() => updateSearch(query, "all", true)}
               className={`cursor-pointer border px-3.5 py-1.5 font-ui text-xs font-bold uppercase tracking-wider transition-colors ${
                 selectedCat === "all"
                   ? "border-black bg-black text-white"
@@ -118,7 +124,7 @@ function SearchResultsContent({ ads }: { ads: AdPlacement[] }) {
               <button
                 key={c.slug}
                 type="button"
-                onClick={() => setSelectedCat(c.slug)}
+                onClick={() => updateSearch(query, c.slug, true)}
                 className={`cursor-pointer border px-3.5 py-1.5 font-ui text-xs font-bold uppercase tracking-wider transition-colors ${
                   selectedCat === c.slug
                     ? "border-black bg-black text-white"
@@ -144,7 +150,7 @@ function SearchResultsContent({ ads }: { ads: AdPlacement[] }) {
 
               {failed ? (
                 <p role="alert" className="text-red-700">Search is temporarily unavailable.</p>
-              ) : loading ? null : results.length === 0 ? (
+              ) : loading ? <ArticleListSkeleton /> : results.length === 0 ? (
                 <div className="border border-[#eaeaea] bg-[#fafafa] px-6 py-16 text-center">
                   <h2 className="font-display text-xl font-black text-black">
                     No matching stories found
@@ -154,7 +160,7 @@ function SearchResultsContent({ ads }: { ads: AdPlacement[] }) {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-6">
+                <div className="content-enter space-y-6">
                   {results.map((art) => (
                     <ArticleCard key={art.id} article={art} variant="horizontal" />
                   ))}
@@ -183,8 +189,8 @@ export function SearchResultsClient({ ads }: { ads: AdPlacement[] }) {
   return (
     <Suspense
       fallback={
-        <div className="container-editorial py-20 text-center font-ui text-sm text-[#777777]">
-          Loading search...
+        <div className="container-editorial py-12">
+          <ArticleListSkeleton />
         </div>
       }
     >

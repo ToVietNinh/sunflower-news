@@ -3,12 +3,12 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowUp } from "lucide-react";
-import type { Article, Category } from "@/types/news";
+import type { NavigationArticle, Category } from "@/types/news";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 
 interface SiteFooterProps {
   categories: Category[];
-  trending: Article[];
+  trending: NavigationArticle[];
 }
 
 export function SiteFooter({ categories, trending }: SiteFooterProps) {

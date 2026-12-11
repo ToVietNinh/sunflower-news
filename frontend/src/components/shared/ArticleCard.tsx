@@ -1,8 +1,10 @@
+import { ArticleImage } from "./ArticleImage";
 import React from "react";
 import Link from "next/link";
-import { Clock, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import type { Article } from "@/types/news";
 import { formatPublishDate } from "@/lib/api";
+import { getArticleAuthorName } from "@/lib/article-author";
 import { BookmarkButton } from "./BookmarkButton";
 
 interface ArticleCardProps {
@@ -20,14 +22,18 @@ export function ArticleCard({
 }: ArticleCardProps) {
   const href = `/${article.slug}`;
   const catHref = `/category/${article.category.slug}`;
+  const authorName = getArticleAuthorName(article.author);
 
   if (variant === "hero") {
     return (
       <article className="group flex flex-col">
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#f4f4f4]">
           <Link href={href} className="block h-full w-full">
-            <img
+            <ArticleImage
               src={article.featured_image}
+              loading="eager"
+              fetchPriority="high"
+              sizes="(max-width: 1023px) calc(100vw - 32px), 700px"
               alt={article.title}
               className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
             />
@@ -53,10 +59,6 @@ export function ArticleCard({
             <span className="font-ui text-xs text-[#777777]">
               {formatPublishDate(article.published_at)}
             </span>
-            <span className="h-1 w-1 rounded-full bg-[#cccccc]" />
-            <span className="inline-flex items-center gap-1 font-ui text-xs text-[#777777]">
-              <Clock className="h-3 w-3" /> {article.reading_time_min} min read
-            </span>
           </div>
 
           <h2 className="font-display text-2xl font-black leading-[1.15] tracking-tight text-black transition-colors group-hover:text-[#504bdc] sm:text-3xl lg:text-[36px]">
@@ -68,16 +70,17 @@ export function ArticleCard({
           </p>
 
           <div className="mt-4 flex items-center gap-2.5 pt-2">
-            <img
+            <ArticleImage
               src={article.author.avatar_url}
-              alt={article.author.name}
+              sizes="40px"
+              alt={authorName}
               className="h-7 w-7 rounded-full object-cover"
             />
             <Link
               href={`/author/${article.author.slug}`}
               className="font-ui text-xs font-bold text-black hover:text-[#504bdc]"
             >
-              By {article.author.name}
+              By {authorName}
             </Link>
           </div>
         </div>
@@ -92,8 +95,9 @@ export function ArticleCard({
           href={href}
           className="relative h-20 w-24 shrink-0 overflow-hidden bg-[#f4f4f4] sm:h-[84px] sm:w-[110px]"
         >
-          <img
+          <ArticleImage
             src={article.featured_image}
+              sizes="110px"
             alt={article.title}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
@@ -123,7 +127,7 @@ export function ArticleCard({
           </h3>
           {showMeta && (
             <span className="mt-1.5 font-ui text-[11px] text-[#777777]">
-              {formatPublishDate(article.published_at)} · {article.reading_time_min} min read
+              {formatPublishDate(article.published_at)}
             </span>
           )}
         </div>
@@ -136,7 +140,7 @@ export function ArticleCard({
       <article className="group flex flex-col">
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-white/10">
           <Link href={href} className="block h-full w-full">
-            <img
+            <ArticleImage
               src={article.featured_image}
               alt={article.title}
               className="h-full w-full object-cover opacity-90 transition-all duration-500 group-hover:scale-105 group-hover:opacity-100"
@@ -179,7 +183,7 @@ export function ArticleCard({
       <article className="group flex h-full flex-col">
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#f4f4f4]">
           <Link href={href} className="block h-full w-full">
-            <img
+            <ArticleImage
               src={article.featured_image}
               alt={article.title}
               className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
@@ -212,7 +216,7 @@ export function ArticleCard({
                 href={`/author/${article.author.slug}`}
                 className="font-semibold text-black hover:text-[#504bdc]"
               >
-                {article.author.name}
+                {article.author.system_role === "admin" && "By "}{authorName}
               </Link>
               <span>·</span>
               <span>{formatPublishDate(article.published_at)}</span>
@@ -228,7 +232,7 @@ export function ArticleCard({
       <article className="group grid grid-cols-1 gap-4 border-b border-[#eaeaea] pb-6 sm:grid-cols-12 sm:gap-6">
         <div className="relative aspect-[16/10] overflow-hidden bg-[#f4f4f4] sm:col-span-5">
           <Link href={href} className="block h-full w-full">
-            <img
+            <ArticleImage
               src={article.featured_image}
               alt={article.title}
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -267,9 +271,8 @@ export function ArticleCard({
               href={`/author/${article.author.slug}`}
               className="font-semibold text-black hover:text-[#504bdc]"
             >
-              {article.author.name}
-            </Link>{" "}
-            · {article.reading_time_min} min read
+              {authorName}
+            </Link>
           </div>
         </div>
       </article>
@@ -281,7 +284,7 @@ export function ArticleCard({
     <article className="group flex flex-col">
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#f4f4f4]">
         <Link href={href} className="block h-full w-full">
-          <img
+          <ArticleImage
             src={article.featured_image}
             alt={article.title}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"

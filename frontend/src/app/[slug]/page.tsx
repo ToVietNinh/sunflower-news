@@ -1,9 +1,11 @@
+import { ArticleImage } from "@/components/shared/ArticleImage";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ChevronRight, Clock, Eye, Play } from "lucide-react";
+import { ChevronRight, Eye, Play } from "lucide-react";
 import { fetchArticleAds, fetchArticleDetail, formatPublishDate, formatViews } from "@/lib/api";
+import { getArticleAuthorName } from "@/lib/article-author";
 import { ReadingProgressBar } from "@/components/article/ReadingProgressBar";
 import { StickyShareBar } from "@/components/article/StickyShareBar";
 import { ArticleBodyWithLightbox } from "@/components/article/ArticleBodyWithLightbox";
@@ -32,7 +34,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
       title: data.article.title,
       description: data.article.excerpt,
       publishedTime: data.article.published_at,
-      authors: [data.article.author.name],
+      authors: [getArticleAuthorName(data.article.author)],
       images: [{ url: data.article.featured_image }],
     },
   };
@@ -56,6 +58,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
   }
 
   const { article, related, trending } = data;
+  const authorName = getArticleAuthorName(article.author);
   const placements = new Map(ads.map((ad) => [ad.slotId, ad]));
   const topAd = placements.get("article-top-leaderboard");
   const middleAd = placements.get("article-in-content-mid");
@@ -76,8 +79,8 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
     image: [article.featured_image],
     datePublished: article.published_at,
     author: {
-      "@type": "Person",
-      name: article.author.name,
+      "@type": article.author.system_role === "admin" ? "Organization" : "Person",
+      name: authorName,
     },
     publisher: {
       "@type": "Organization",
@@ -150,9 +153,10 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e5e5] pt-5">
                   <div className="flex items-center gap-3">
                     <Link href={`/author/${article.author.slug}`}>
-                      <img
+                      <ArticleImage
                         src={article.author.avatar_url}
-                        alt={article.author.name}
+                        sizes="48px"
+                        alt={authorName}
                         className="h-11 w-11 rounded-full object-cover"
                       />
                     </Link>
@@ -161,14 +165,10 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                         href={`/author/${article.author.slug}`}
                         className="font-display text-sm font-bold text-black hover:text-[#504bdc]"
                       >
-                        {article.author.name}
+                        {article.author.system_role === "admin" && "By "}{authorName}
                       </Link>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 font-ui text-xs text-[#777777]">
                         <span>{formatPublishDate(article.published_at)}</span>
-                        <span>·</span>
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3 w-3" /> {article.reading_time_min} min read
-                        </span>
                         <span>·</span>
                         <span className="inline-flex items-center gap-1">
                           <Eye className="h-3 w-3" /> {formatViews(article.view_count)}
@@ -189,8 +189,11 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
               <div className="lg:col-span-6">
                 <figure>
                   <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#eaeaea]">
-                    <img
+                    <ArticleImage
                       src={article.featured_image}
+                      loading="eager"
+                      fetchPriority="high"
+                      sizes="(max-width: 1023px) calc(100vw - 32px), 600px"
                       alt={article.title}
                       className="h-full w-full object-cover"
                     />
@@ -261,9 +264,10 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                 {/* Author Bio Box */}
                 <div className="mt-10 flex flex-col gap-5 border-l-4 border-[#504bdc] bg-[#f4f4f4] p-6 sm:flex-row sm:items-start">
                   <Link href={`/author/${article.author.slug}`} className="shrink-0">
-                    <img
+                    <ArticleImage
                       src={article.author.avatar_url}
-                      alt={article.author.name}
+                        sizes="48px"
+                      alt={authorName}
                       className="h-20 w-20 rounded-full object-cover"
                     />
                   </Link>
@@ -276,7 +280,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                         href={`/author/${article.author.slug}`}
                         className="hover:text-[#504bdc]"
                       >
-                        {article.author.name}
+                        {authorName}
                       </Link>
                     </h3>
                     <p className="mt-2 font-serif text-sm leading-[1.7] text-[#444444]">
@@ -286,7 +290,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                       href={`/author/${article.author.slug}`}
                       className="mt-3 inline-block font-ui text-xs font-bold uppercase tracking-wider text-black underline underline-offset-4 hover:text-[#504bdc]"
                     >
-                      All stories by {article.author.name} →
+                      All stories by {authorName} →
                     </Link>
                   </div>
                 </div>

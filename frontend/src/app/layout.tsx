@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Epilogue, Merriweather, Red_Hat_Display } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { BookmarkProvider } from "@/components/providers/BookmarkProvider";
 import { SiteChrome } from "@/components/layout/SiteChrome";
-import { fetchActiveAds, fetchAllArticles, fetchAllCategories, fetchHomeData } from "@/lib/api";
+import { PageLoading } from "@/components/shared/PageLoading";
+import { GoogleAnalytics } from "@/components/shared/GoogleAnalytics";
+import { fetchActiveAds, fetchNavigation, fetchAllCategories } from "@/lib/api";
 
 const epilogue = Epilogue({
   subsets: ["latin"],
@@ -44,36 +47,47 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RootLayout({
+async function SiteContent({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [categories, allArticles, homeData, ads] = await Promise.all([
+  const [categories, navigation, ads] = await Promise.all([
     fetchAllCategories().catch(() => []),
-    fetchAllArticles().catch(() => []),
-    fetchHomeData().catch(() => null),
+    fetchNavigation().catch(() => ({ articles: [], trending: [] })),
     fetchActiveAds(),
   ]);
 
+  const measurementId = process.env.GA_MEASUREMENT_ID?.trim();
+  return (
+    <AuthProvider>
+      {measurementId && /^G-[A-Z0-9]+$/.test(measurementId) && (
+        <GoogleAnalytics measurementId={measurementId} />
+      )}
+      <BookmarkProvider>
+        <SiteChrome
+          categories={categories}
+          allArticles={navigation.articles}
+          trending={navigation.trending}
+          anchorAd={ads.find((ad) => ad.page === "Global" && ad.slotId === "global-sticky-bottom") ?? null}
+        >
+          {children}
+        </SiteChrome>
+      </BookmarkProvider>
+    </AuthProvider>
+  );
+}
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
       lang="en"
       className={`${epilogue.variable} ${merriweather.variable} ${redHatDisplay.variable}`}
     >
       <body className="flex min-h-screen flex-col bg-white text-black antialiased">
-        <AuthProvider>
-          <BookmarkProvider>
-            <SiteChrome
-              categories={categories}
-              allArticles={allArticles}
-              trending={homeData?.trending ?? []}
-              anchorAd={ads.find((ad) => ad.page === "Global" && ad.slotId === "global-sticky-bottom") ?? null}
-            >
-              {children}
-            </SiteChrome>
-          </BookmarkProvider>
-        </AuthProvider>
+        <Suspense fallback={<main className="flex-1"><PageLoading /></main>}>
+          <SiteContent>{children}</SiteContent>
+        </Suspense>
       </body>
     </html>
   );

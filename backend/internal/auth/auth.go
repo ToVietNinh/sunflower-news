@@ -14,10 +14,11 @@ import (
 const CookieName = "sunflower_token"
 
 type Claims struct {
-	UserID     uint64 `json:"uid"`
-	Email      string `json:"email"`
-	Name       string `json:"name"`
-	SystemRole string `json:"role"`
+	UserID         uint64 `json:"uid"`
+	Email          string `json:"email"`
+	Name           string `json:"name"`
+	SystemRole     string `json:"role"`
+	SessionVersion uint64 `json:"sv,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -49,13 +50,14 @@ func CheckPassword(hash, plain string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(plain)) == nil
 }
 
-func (m *Manager) SignToken(userID uint64, email, name, role string, ttl time.Duration) (string, error) {
+func (m *Manager) SignToken(userID uint64, email, name, role string, sessionVersion uint64, ttl time.Duration) (string, error) {
 	now := time.Now()
 	claims := Claims{
-		UserID:     userID,
-		Email:      email,
-		Name:       name,
-		SystemRole: role,
+		UserID:         userID,
+		Email:          email,
+		Name:           name,
+		SystemRole:     role,
+		SessionVersion: sessionVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),

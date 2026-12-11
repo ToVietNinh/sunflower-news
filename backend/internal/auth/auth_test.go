@@ -20,7 +20,7 @@ func TestPasswordAndJWT(t *testing.T) {
 	}
 
 	mgr := NewManager("test-secret-key", false)
-	token, err := mgr.SignToken(42, "admin@sunflowernews.com", "Elena Vance", "admin", time.Hour)
+	token, err := mgr.SignToken(42, "admin@sunflowernews.com", "Elena Vance", "admin", 3, time.Hour)
 	if err != nil {
 		t.Fatalf("SignToken failed: %v", err)
 	}
@@ -28,14 +28,14 @@ func TestPasswordAndJWT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseToken failed: %v", err)
 	}
-	if claims.UserID != 42 || claims.SystemRole != "admin" {
+	if claims.UserID != 42 || claims.SystemRole != "admin" || claims.SessionVersion != 3 {
 		t.Fatalf("unexpected claims: %+v", claims)
 	}
 }
 
 func TestRequireRolesUsesCurrentRole(t *testing.T) {
 	mgr := NewManager("test-secret-key", false)
-	token, err := mgr.SignToken(42, "staff@example.test", "Staff", "admin", time.Hour)
+	token, err := mgr.SignToken(42, "staff@example.test", "Staff", "admin", 0, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

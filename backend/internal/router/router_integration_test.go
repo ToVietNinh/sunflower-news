@@ -3,6 +3,7 @@ package router_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,7 @@ func TestNewsroomWithMySQL(t *testing.T) {
 		t.Fatal("integration test requires a dedicated sunflower_refactor_test database")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	db, err := database.Connect(ctx, dsn)
 	if err != nil {
@@ -43,18 +44,31 @@ func TestNewsroomWithMySQL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Simulate a retry after MySQL committed the session-version ALTER but the
+	// process stopped before recording the migration in the ledger.
+	if _, err := db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version = '0002_user_session_version.sql'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
 
 	repo := repository.NewNewsRepository(db)
 	secret := "secret-only-for-the-mysql-test"
 	sessions := auth.NewManager(secret, false)
 	api := router.New(config.Config{JWTSecret: secret, UploadDir: t.TempDir()}, db, repo, cache.NewMemoryCache(), cache.NewViewBuffer())
+	initialPassword := "Current-password-123"
+	initialHash, err := auth.HashPassword(initialPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
 	createUser := func(slug, role string) (*domain.Author, string) {
 		t.Helper()
-		user := &domain.Author{Slug: slug, Name: slug, Email: slug + "@example.test", SystemRole: role}
+		user := &domain.Author{Slug: slug, Name: slug, Email: slug + "@example.test", SystemRole: role, PasswordHash: initialHash}
 		if err := repo.CreateUser(ctx, user); err != nil {
 			t.Fatal(err)
 		}
-		token, err := sessions.SignToken(user.ID, user.Email, user.Name, role, time.Hour)
+		token, err := sessions.SignToken(user.ID, user.Email, user.Name, role, user.SessionVersion, time.Hour)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -240,8 +254,107 @@ func TestNewsroomWithMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	request("GET", "/admin/stats", authorToken, "", http.StatusForbidden)
+	request("PUT", "/auth/password", authorToken, `{}`, http.StatusForbidden)
 	if _, err := db.ExecContext(ctx, `UPDATE users SET system_role = 'reader' WHERE id = ?`, admin.ID); err != nil {
 		t.Fatal(err)
 	}
 	request("GET", "/admin/users", adminToken, "", http.StatusForbidden)
+
+	t.Run("password changes require verification and revoke old sessions", func(t *testing.T) {
+		request("PUT", "/auth/password", "", `{}`, http.StatusUnauthorized)
+		for _, role := range []string{"admin", "editor", "author", "reader"} {
+			t.Run(role, func(t *testing.T) {
+				user, token := createUser("password-"+role, role)
+				request("PUT", "/auth/password", token, `{`, http.StatusBadRequest)
+				for _, passwords := range []struct{ current, next string }{
+					{"", "Updated-password-456"},
+					{"incorrect-password", "Updated-password-456"},
+					{initialPassword, "short"},
+					{initialPassword, strings.Repeat("x", 73)},
+					{initialPassword, strings.Repeat("界", 25)},
+					{initialPassword, "界界界"},
+					{initialPassword, initialPassword},
+				} {
+					body, _ := json.Marshal(map[string]string{"current_password": passwords.current, "new_password": passwords.next})
+					request("PUT", "/auth/password", token, string(body), http.StatusBadRequest)
+				}
+				request("GET", "/auth/me", token, "", http.StatusOK)
+
+				newPassword := "Updated-password-456"
+				body, _ := json.Marshal(map[string]string{"current_password": initialPassword, "new_password": newPassword})
+				req := httptest.NewRequest(http.MethodPut, "/api/v1/auth/password", strings.NewReader(string(body)))
+				req.Header.Set("Authorization", "Bearer "+token)
+				res := httptest.NewRecorder()
+				api.ServeHTTP(res, req)
+				if res.Code != http.StatusOK {
+					t.Fatalf("password update returned %d: %s", res.Code, res.Body)
+				}
+				cookies := res.Result().Cookies()
+				if len(cookies) != 1 || cookies[0].Name != auth.CookieName || cookies[0].MaxAge >= 0 {
+					t.Fatal("password update did not clear the session cookie")
+				}
+				updated, err := repo.GetUserByEmail(ctx, user.Email)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if updated.SessionVersion != 1 || !auth.CheckPassword(updated.PasswordHash, newPassword) || auth.CheckPassword(updated.PasswordHash, initialPassword) {
+					t.Fatal("password was not securely replaced with a new session version")
+				}
+				request("GET", "/auth/me", token, "", http.StatusUnauthorized)
+				cookieRequest := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+				cookieRequest.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+				cookieResponse := httptest.NewRecorder()
+				api.ServeHTTP(cookieResponse, cookieRequest)
+				if cookieResponse.Code != http.StatusUnauthorized {
+					t.Fatal("old session cookie was not revoked")
+				}
+				request("GET", "/bookmarks", token, "", http.StatusUnauthorized)
+				request("GET", "/admin/stats", token, "", http.StatusUnauthorized)
+				request("PUT", "/auth/password", token, string(body), http.StatusUnauthorized)
+				request("POST", "/auth/login", "", fmt.Sprintf(`{"email":%q,"password":%q}`, user.Email, initialPassword), http.StatusUnauthorized)
+				var login struct{ Data struct{ Token string } }
+				checkJSON(request("POST", "/auth/login", "", fmt.Sprintf(`{"email":%q,"password":%q}`, user.Email, newPassword), http.StatusOK), &login)
+				claims, err := sessions.ParseToken(login.Data.Token)
+				if err != nil || claims.SessionVersion != 1 {
+					t.Fatal("new login did not use the updated session version")
+				}
+				request("GET", "/auth/me", login.Data.Token, "", http.StatusOK)
+				if err := repo.ChangePassword(ctx, user.ID, initialHash, initialHash); !errors.Is(err, repository.ErrConflict) {
+					t.Fatalf("stale password overwrite returned %v, want conflict", err)
+				}
+				request("GET", "/auth/me", login.Data.Token, "", http.StatusOK)
+			})
+		}
+		t.Run("concurrent password updates", func(t *testing.T) {
+			user, _ := createUser("password-race", "reader")
+			hash, err := auth.HashPassword("Concurrent-password-123")
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := make(chan struct{})
+			results := make(chan error, 2)
+			for i := 0; i < 2; i++ {
+				go func() {
+					<-start
+					results <- repo.ChangePassword(ctx, user.ID, initialHash, hash)
+				}()
+			}
+			close(start)
+			succeeded, conflicted := 0, 0
+			for i := 0; i < 2; i++ {
+				switch err := <-results; {
+				case err == nil:
+					succeeded++
+				case errors.Is(err, repository.ErrConflict):
+					conflicted++
+				default:
+					t.Fatal(err)
+				}
+			}
+			updated, err := repo.GetUserByID(ctx, user.ID)
+			if err != nil || succeeded != 1 || conflicted != 1 || updated.SessionVersion != 1 {
+				t.Fatal("concurrent password changes must update the account exactly once")
+			}
+		})
+	})
 }

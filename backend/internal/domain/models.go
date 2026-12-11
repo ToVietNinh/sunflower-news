@@ -3,20 +3,21 @@ package domain
 import "time"
 
 type Author struct {
-	ID           uint64    `db:"id" json:"id"`
-	Email        string    `db:"email" json:"email,omitempty"`
-	PasswordHash string    `db:"password_hash" json:"-"`
-	Name         string    `db:"name" json:"name"`
-	Slug         string    `db:"slug" json:"slug"`
-	Role         string    `db:"newsroom_role" json:"role"`
-	AvatarURL    string    `db:"avatar_url" json:"avatar_url"`
-	Bio          string    `db:"bio" json:"bio"`
-	Twitter      string    `db:"twitter_url" json:"twitter,omitempty"`
-	LinkedIn     string    `db:"linkedin_url" json:"linkedin,omitempty"`
-	SystemRole   string    `db:"system_role" json:"system_role,omitempty"`
-	Status       string    `db:"status" json:"status,omitempty"`
-	CreatedAt    time.Time `db:"created_at" json:"created_at,omitempty"`
-	PostCount    int       `db:"post_count" json:"post_count,omitempty"`
+	ID             uint64    `db:"id" json:"id"`
+	Email          string    `db:"email" json:"email,omitempty"`
+	PasswordHash   string    `db:"password_hash" json:"-"`
+	SessionVersion uint64    `db:"session_version" json:"-"`
+	Name           string    `db:"name" json:"name"`
+	Slug           string    `db:"slug" json:"slug"`
+	Role           string    `db:"newsroom_role" json:"role"`
+	AvatarURL      string    `db:"avatar_url" json:"avatar_url"`
+	Bio            string    `db:"bio" json:"bio"`
+	Twitter        string    `db:"twitter_url" json:"twitter,omitempty"`
+	LinkedIn       string    `db:"linkedin_url" json:"linkedin,omitempty"`
+	SystemRole     string    `db:"system_role" json:"system_role,omitempty"`
+	Status         string    `db:"status" json:"status,omitempty"`
+	CreatedAt      time.Time `db:"created_at" json:"created_at,omitempty"`
+	PostCount      int       `db:"post_count" json:"post_count,omitempty"`
 }
 
 type Category struct {

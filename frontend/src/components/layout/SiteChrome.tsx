@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { usePathname } from "next/navigation";
-import type { AdPlacement, Article, Category } from "@/types/news";
+import type { AdPlacement, NavigationArticle, Category } from "@/types/news";
 import { SiteHeader } from "./SiteHeader";
 import { SiteFooter } from "./SiteFooter";
 import { StickyBottomAd } from "@/components/shared/StickyBottomAd";
@@ -10,8 +10,8 @@ import { hasAdCreative } from "@/lib/ads";
 
 interface SiteChromeProps {
   categories: Category[];
-  allArticles: Article[];
-  trending: Article[];
+  allArticles: NavigationArticle[];
+  trending: NavigationArticle[];
   anchorAd: AdPlacement | null;
   children: React.ReactNode;
 }
@@ -37,7 +37,7 @@ export function SiteChrome({
   return (
     <>
       <SiteHeader categories={categories} allArticles={allArticles} showSubscribe={!isHome} />
-      <main className="flex-1">{children}</main>
+      <main className="page-content flex-1">{children}</main>
       <div className={footerSpacing}>
         <SiteFooter categories={categories} trending={trending} />
       </div>

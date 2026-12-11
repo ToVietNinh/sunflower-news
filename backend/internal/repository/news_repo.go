@@ -32,6 +32,7 @@ func isMySQLDuplicateErr(err error) (*mysql.MySQLError, bool) {
 }
 
 type PostFilter struct {
+	Summary      bool   // Omit body HTML for navigation summaries.
 	Status       string // "published", "draft", "scheduled", or "" for all
 	CategorySlug string
 	CategoryID   uint64
@@ -236,8 +237,12 @@ func (r *NewsRepository) listPosts(ctx context.Context, f PostFilter, count bool
 	}
 
 	offset := (f.Page - 1) * f.Limit
+	contentColumn := "p.content_html"
+	if f.Summary {
+		contentColumn = "'' AS content_html"
+	}
 	listQuery := fmt.Sprintf(`
-		SELECT DISTINCT p.id, p.title, p.slug, p.excerpt, p.content_html, p.featured_image,
+		SELECT DISTINCT p.id, p.title, p.slug, p.excerpt, %s, p.featured_image,
 		       p.image_caption, p.format, p.video_duration, p.video_url, p.status,
 		       p.is_featured, p.is_recommended, p.view_count, p.favorite_count,
 		       p.reading_time_min, p.author_id, p.category_id, p.published_at
@@ -246,7 +251,7 @@ func (r *NewsRepository) listPosts(ctx context.Context, f PostFilter, count bool
 		%s
 		ORDER BY %s
 		LIMIT ? OFFSET ?
-	`, joinSQL, whereSQL, orderBy)
+	`, contentColumn, joinSQL, whereSQL, orderBy)
 
 	listArgs := append(append([]any{}, args...), f.Limit, offset)
 	var articles []domain.Article
@@ -335,7 +340,7 @@ func (r *NewsRepository) hydrateArticles(ctx context.Context, articles []domain.
 
 	// Fetch authors
 	aQuery, aArgs, err := sqlx.In(`
-		SELECT id, name, slug, newsroom_role, avatar_url, bio, twitter_url, linkedin_url
+		SELECT id, name, slug, newsroom_role, avatar_url, bio, twitter_url, linkedin_url, system_role
 		FROM users WHERE id IN (?)
 	`, authorIDs)
 	if err != nil {
@@ -703,7 +708,7 @@ func (r *NewsRepository) GetUserByEmail(ctx context.Context, email string) (*dom
 	var u domain.Author
 	err := r.db.GetContext(ctx, &u, `
 		SELECT id, email, password_hash, name, slug, newsroom_role, avatar_url, bio,
-		       twitter_url, linkedin_url, system_role, status, created_at
+		       twitter_url, linkedin_url, system_role, status, created_at, session_version
 		FROM users WHERE email = ? LIMIT 1
 	`, strings.ToLower(strings.TrimSpace(email)))
 	if err != nil {
@@ -719,7 +724,7 @@ func (r *NewsRepository) GetUserByID(ctx context.Context, id uint64) (*domain.Au
 	var u domain.Author
 	err := r.db.GetContext(ctx, &u, `
 		SELECT id, email, name, slug, newsroom_role, avatar_url, bio,
-		       twitter_url, linkedin_url, system_role, status, created_at
+		       twitter_url, linkedin_url, system_role, status, created_at, session_version
 		FROM users WHERE id = ? LIMIT 1
 	`, id)
 	if err != nil {
@@ -729,6 +734,26 @@ func (r *NewsRepository) GetUserByID(ctx context.Context, id uint64) (*domain.Au
 		return nil, err
 	}
 	return &u, nil
+}
+
+// ChangePassword also revokes existing sessions. The hash check prevents a stale
+// request from overwriting a password that was changed concurrently.
+func (r *NewsRepository) ChangePassword(ctx context.Context, userID uint64, currentHash, newHash string) error {
+	result, err := r.db.ExecContext(ctx, `
+		UPDATE users SET password_hash = ?, session_version = session_version + 1
+		WHERE id = ? AND password_hash = BINARY ? AND status = 'active'
+	`, newHash, userID, currentHash)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrConflict
+	}
+	return nil
 }
 
 func (r *NewsRepository) GetUserBySlug(ctx context.Context, slug string) (*domain.Author, error) {

@@ -30,6 +30,82 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Animate arriving content without delaying rendering or moving the layout. */
+.page-content > :is(div, section, article):not([data-page-loading]):not([hidden]),
+.content-enter {
+  animation: content-enter 120ms ease-out;
+}
+
+@keyframes content-enter {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+
+.loading-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #ededf0;
+  border-radius: 2px;
+}
+
+.loading-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 65%) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: skeleton-shimmer 1.8s ease-in-out 180ms infinite;
+}
+
+@keyframes skeleton-shimmer {
+  to { transform: translateX(100%); }
+}
+
+/* This indicates activity, not a fabricated percentage. Fast loads skip it. */
+.page-loading-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 80;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  animation: loading-bar-appear 150ms ease-out 150ms forwards;
+}
+
+.page-loading-bar::after {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--tt-hover), var(--tt-accent));
+  animation: loading-bar-travel 1.4s ease-in-out infinite;
+}
+
+@keyframes loading-bar-appear {
+  to { opacity: 1; }
+}
+
+@keyframes loading-bar-travel {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(350%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+
+  .page-content > :is(div, section, article):not([data-page-loading]):not([hidden]),
+  .content-enter,
+  .loading-skeleton::after,
+  .page-loading-bar,
+  .page-loading-bar::after {
+    animation: none;
+  }
+
+  .loading-skeleton::after,
+  .page-loading-bar { display: none; }
+}
+
 body {
   background-color: var(--tt-white);
   color: var(--tt-primary);
