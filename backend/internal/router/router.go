@@ -67,6 +67,7 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 		// Public editorial routes
 		r.Get("/home", pubH.GetHome)
 		r.Get("/navigation", pubH.GetNavigation)
+		r.Get("/sitemap", pubH.GetSitemapURLs)
 		r.Get("/posts", pubH.ListPosts)
 		r.Post("/posts/lookup", pubH.LookupPosts)
 		r.Get("/posts/{slug}", pubH.GetPostBySlug)

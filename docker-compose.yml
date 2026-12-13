@@ -78,6 +78,8 @@ services:
       NODE_ENV: production
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
       NEXT_INTERNAL_API_URL: http://backend:8080
+      SITE_URL: ${SITE_URL:-https://wonderbuzz365.com}
+      GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
       GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
     depends_on:
       - backend

@@ -22,7 +22,38 @@ trigger CI/CD
 3. Đặt `GA_MEASUREMENT_ID` trong `.env` cạnh file Docker Compose, hoặc trong `frontend/.env.local` nếu chạy Next.js trực tiếp. Với Compose production của WonderBuzz365, khi biến chưa được khai báo, mã mặc định là `G-7BVTYVMS2K`. Khai báo `GA_MEASUREMENT_ID=` để tắt Analytics. Frontend đọc mã lúc chạy. Sau khi triển khai phiên bản này, áp dụng thay đổi mã bằng `docker compose up -d --no-deps frontend` (production dùng `docker compose -f docker-compose.prod.yml up -d --no-deps frontend`), hoặc khởi động lại Next.js.
 4. Mở trang chủ rồi bấm vào một bài viết. Trong **Báo cáo → Thời gian thực**, kiểm tra sự kiện `page_view` cho hai trang. URL gửi đi chỉ gồm tên miền và đường dẫn. Trang quản trị, đăng nhập, đăng ký, mật khẩu và bookmark được loại khỏi thống kê.
 
+## Google Search Console
+
+Compose production đã có mã xác minh của WonderBuzz365 làm giá trị mặc định. Biến `GOOGLE_SITE_VERIFICATION` trong `.env` có thể ghi đè giá trị này; để biến trống để tắt thẻ xác minh. Website dùng `SITE_URL=https://wonderbuzz365.com` và cung cấp `/sitemap.xml`, `/sitemaps/1.xml` cùng `/robots.txt`. Sitemap lấy URL công khai trực tiếp từ MySQL, chia mỗi trang dữ liệu thành 5.000 URL. Các trang tài khoản và tìm kiếm được loại khỏi sitemap. Khi API lỗi, sitemap trả HTTP 503 để có thể thử lại.
+
+1. Trong Search Console, thêm thuộc tính **Tiền tố URL** với địa chỉ `https://wonderbuzz365.com/` và chọn **Thẻ HTML**. Sao chép giá trị `content` của thẻ `google-site-verification` vào `GOOGLE_SITE_VERIFICATION` trong `.env`. Nếu chạy Next.js trực tiếp, đặt `SITE_URL` và `GOOGLE_SITE_VERIFICATION` trong `frontend/.env.local`. [Xác minh quyền sở hữu theo hướng dẫn Google](https://support.google.com/webmasters/answer/9008080)
+2. Triển khai cả backend và frontend có phần sitemap. Các biến được đọc lúc chạy. Khi đổi mã xác minh, áp dụng `.env` bằng `docker compose up -d --no-deps frontend` từ thư mục chứa `.env`, hoặc `docker compose -f docker-compose.prod.yml up -d --no-deps frontend` trên production.
+3. Kiểm tra mã nguồn HTML trang chủ có thẻ xác minh trong `<head>`, rồi bấm **Xác minh** trong Search Console. Giữ nguyên mã xác minh sau khi hoàn tất.
+4. Trong **Sơ đồ trang web**, gửi `sitemap.xml`. Mở file này trên tên miền công khai phải nhận được XML. [Gửi sitemap cho Google](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)
+
 ## CMS và dữ liệu
+
+### Gửi email khôi phục qua Gmail / Google Workspace
+
+1. Bật **Xác minh 2 bước** cho tài khoản gửi thư, rồi tạo mật khẩu ứng dụng mang tên `WonderBuzz365` tại [Mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords). Với Google Workspace, tính khả dụng phụ thuộc vào cài đặt tài khoản và quản trị viên. [Hướng dẫn của Google](https://support.google.com/accounts/answer/185833)
+2. Điền cấu hình sau vào `.env` trên máy chạy Docker Compose. Thay địa chỉ email và URL website bằng thông tin thực tế. `SMTP_PASSWORD` dùng mật khẩu ứng dụng 16 ký tự, nhập liền các ký tự.
+
+```dotenv
+FRONTEND_URL=https://your-website.example
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_TLS_MODE=starttls
+SMTP_USERNAME=your-account@gmail.com
+SMTP_PASSWORD=
+SMTP_FROM="WonderBuzz365 <your-account@gmail.com>"
+```
+
+Máy chủ Gmail hỗ trợ STARTTLS ở cổng 587. [Tài liệu SMTP Gmail](https://developers.google.com/workspace/gmail/imap/imap-smtp)
+
+3. Áp dụng cấu hình bằng `docker compose up -d --no-deps backend`, hoặc `docker compose -f docker-compose.prod.yml up -d --no-deps backend` trên production, từ thư mục chứa `.env`.
+4. Mở `/forgot-password`, yêu cầu gửi liên kết cho một tài khoản đã đăng ký, kiểm tra email và dùng liên kết để đặt lại mật khẩu. Nếu email chưa đến, kiểm tra thư rác và log backend. Liên kết hết hạn sau 30 phút.
+
+### Quản lý tài khoản và dữ liệu
 
 - Người dùng đã đăng nhập có thể đổi mật khẩu tại **Change Password** trong menu tài khoản hoặc CMS (`/account/password`). Cần nhập mật khẩu hiện tại; sau khi đổi thành công, tất cả phiên cũ bị vô hiệu hóa và người dùng đăng nhập lại bằng mật khẩu mới.
 - **Forgot password?** trên trang đăng nhập và CMS dẫn đến `/forgot-password`. Email chứa liên kết dùng một lần, hết hạn sau 30 phút; đặt lại mật khẩu vô hiệu hóa các phiên đăng nhập cũ và các liên kết trước đó. API chỉ lưu bản băm token, không trả token cho trình duyệt yêu cầu gửi email và không tiết lộ email có tài khoản hay không.

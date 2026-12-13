@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
+import { getSiteURL } from "@/lib/seo";
 import { Suspense } from "react";
 import { Epilogue, Merriweather, Red_Hat_Display } from "next/font/google";
 import "./globals.css";
@@ -31,7 +33,7 @@ const redHatDisplay = Red_Hat_Display({
   display: "swap",
 });
 
-export const metadata: Metadata = {
+const siteMetadata: Metadata = {
   title: {
     default: "WonderBuzz365 — Independent Journalism, Culture & Innovation",
     template: "%s | WonderBuzz365",
@@ -46,6 +48,15 @@ export const metadata: Metadata = {
       "Independent digital newspaper covering local reporting, education, innovation, food & travel, and documentary video dispatches.",
   },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  return {
+    ...siteMetadata,
+    metadataBase: getSiteURL(),
+    verification: { google: process.env.GOOGLE_SITE_VERIFICATION?.trim() || undefined },
+  };
+}
 
 async function SiteContent({
   children,
