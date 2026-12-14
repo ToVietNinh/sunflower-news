@@ -311,21 +311,7 @@ func Seed(ctx context.Context, db *sqlx.DB) error {
 		}
 	}
 
-	// 4. Static Pages
-	pages := []domain.StaticPage{
-		{Slug: "about-us", Title: "About Sunflower News", Subtitle: "Where voices unite, stories flourish, and community thrives through independent journalism.", ContentHTML: "<p>Sunflower News is an independent digital newspaper covering civic life, education, practical innovation, and regional culture.</p>"},
-		{Slug: "contact-us", Title: "Contact Us", Subtitle: "Send a news tip, correction, or inquiry to our editorial desk.", ContentHTML: "<p>Reach our editors at <strong>editors@sunflowernews.com</strong> or submit a message using the form below.</p>"},
-		{Slug: "privacy-policy", Title: "Privacy Policy", Subtitle: "How we protect your personal information and respect your inbox.", ContentHTML: "<p>We collect only the minimum data needed to run your account and newsletter preferences. We never sell reader data.</p>"},
-		{Slug: "cookie-policy", Title: "Cookie Policy", Subtitle: "Transparent details on essential cookies and local storage.", ContentHTML: "<p>Essential cookies keep login sessions secure and preserve your Favorite Articles reading list.</p>"},
-		{Slug: "terms-of-service", Title: "Terms of Service", Subtitle: "Guidelines for reading and sharing Sunflower News.", ContentHTML: "<p>All original reporting and photography belong to Sunflower News and credited contributors.</p>"},
-	}
-	for i := range pages {
-		if err := repo.UpsertStaticPage(ctx, &pages[i]); err != nil {
-			return err
-		}
-	}
-
-	// 5. Ad Slots (matching frontend AdSlot IDs)
+	// 4. Ad Slots (matching frontend AdSlot IDs)
 	adSlots := []domain.AdSlot{
 		{SlotID: "home-top-leaderboard", Name: "Homepage Top Leaderboard", Page: "Homepage", Dimensions: "970×90 / 320×100", Provider: "Google AdSense", Enabled: true, Code: "ca-pub-xxxxxxxxxxxxxxxx / 1001"},
 		{SlotID: "home-local-sidebar", Name: "Homepage Local News Sidebar", Page: "Homepage", Dimensions: "300×600 Sticky", Provider: "Google AdSense", Enabled: true, Code: "ca-pub-xxxxxxxxxxxxxxxx / 1002"},

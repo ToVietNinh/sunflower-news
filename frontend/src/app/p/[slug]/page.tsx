@@ -30,7 +30,7 @@ export default async function StaticContentPage({ params }: StaticPageProps) {
   return (
     <div className="bg-white">
       <section className="border-b border-[#eaeaea] bg-[#fafafa] py-10 lg:py-14">
-        <div className="container-editorial max-w-4xl">
+        <div className="container-editorial max-w-3xl">
           <nav className="mb-4 flex items-center gap-1.5 font-ui text-xs text-[#777777]">
             <Link href="/" className="hover:text-[#504bdc]">
               Home
@@ -41,15 +41,14 @@ export default async function StaticContentPage({ params }: StaticPageProps) {
           <h1 className="font-display text-3xl font-black tracking-tight text-black sm:text-5xl">
             {page.title}
           </h1>
-          <p className="mt-3 font-serif text-base text-[#555555] sm:text-lg">{page.subtitle}</p>
-          <p className="mt-3 font-ui text-xs uppercase tracking-wider text-[#888888]">
-            Last updated: {page.updated_at}
-          </p>
         </div>
       </section>
 
-      <section className="py-12 lg:py-16">
-        <div className="container-editorial max-w-4xl">
+      <section className="py-10 lg:py-14">
+        <div className="container-editorial max-w-3xl">
+          <p className="mb-6 font-ui text-xs font-bold uppercase tracking-widest text-[#504bdc]">
+            {page.title}
+          </p>
           <div
             className="article-prose"
             dangerouslySetInnerHTML={{ __html: page.content_html }}
@@ -58,9 +57,6 @@ export default async function StaticContentPage({ params }: StaticPageProps) {
           {page.slug === "contact-us" && (
             <div className="mt-12 border border-[#eaeaea] bg-[#fdf2f1] p-6 sm:p-10">
               <h2 className="font-display text-2xl font-black text-black">Send a Direct Message</h2>
-              <p className="mt-1 font-ui text-sm text-[#555555]">
-                Our newsroom typically responds within one business day.
-              </p>
               <div className="mt-6">
                 <ContactForm />
               </div>

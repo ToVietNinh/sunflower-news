@@ -33,7 +33,7 @@ export function ContactForm() {
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError("Could not send message right now. Please ensure the backend API is running.");
+        setError("Could not submit your message. Please try again later.");
       }
     } finally {
       setSubmitting(false);
@@ -47,7 +47,7 @@ export function ContactForm() {
         <div>
           <p className="font-display text-base font-bold text-black">Message received!</p>
           <p className="mt-1 font-ui text-sm text-[#555555]">
-            Thank you, {name}. Our editorial team will reply to <strong>{email}</strong> shortly.
+            Thank you, {name}. We may use <strong>{email}</strong> to follow up.
           </p>
         </div>
       </div>

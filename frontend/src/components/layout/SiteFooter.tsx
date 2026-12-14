@@ -1,9 +1,5 @@
-"use client";
-
-import React from "react";
 import Link from "next/link";
-import { ArrowUp } from "lucide-react";
-import type { NavigationArticle, Category } from "@/types/news";
+import type { Category, NavigationArticle } from "@/types/news";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 
 interface SiteFooterProps {
@@ -11,149 +7,100 @@ interface SiteFooterProps {
   trending: NavigationArticle[];
 }
 
-export function SiteFooter({ categories, trending }: SiteFooterProps) {
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+const informationLinks = [
+  { href: "/p/contact-us", label: "Contact Us" },
+  { href: "/p/cookie-policy", label: "Cookie Policy" },
+  { href: "/p/terms-of-service", label: "Terms of Service" },
+  { href: "/p/privacy-policy", label: "Privacy Policy" },
+];
 
+const headingClass = "font-ui text-xs font-bold uppercase tracking-widest text-[#e4a41e]";
+
+export function SiteFooter({ categories, trending }: SiteFooterProps) {
   return (
     <footer className="bg-black text-white">
-      {/* TIER 1: 4-COLUMN EDITORIAL FOOTER (Matches buzzpress365.com tdi_263) */}
-      <div className="container-editorial py-14 lg:py-16">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-12 lg:gap-8">
-          {/* Col 1: Brand & Mission */}
-          <div className="lg:col-span-3">
-            <Link href="/" className="inline-block max-w-full">
-              <BrandLogo onDark className="w-[264px]" />
-            </Link>
-            <p className="mt-4 font-serif text-sm leading-[1.8] text-white/70">
-              WonderBuzz365 — Where voices unite, stories flourish, and community thrives through
-              open dialogue, rigorous reporting, and meaningful connections.
-            </p>
-          </div>
+      <div className="container-editorial grid grid-cols-1 gap-9 py-12 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8 lg:py-16">
+        <div className="min-w-0">
+          <Link href="/" className="inline-block max-w-full">
+            <BrandLogo onDark className="w-[264px]" />
+          </Link>
+          <p className="mt-4 max-w-sm font-serif text-sm leading-relaxed text-white/70">
+            WonderBuzz365 brings readers closer to their communities through stories about local life,
+            education, practical innovation, food and travel.
+          </p>
+        </div>
 
-          {/* Col 2: About Us & Policies */}
-          <div className="lg:col-span-2">
-            <h3 className="font-ui text-xs font-bold uppercase tracking-widest text-[#e4a41e]">
-              About Us
-            </h3>
-            <ul className="mt-4 space-y-2.5 font-ui text-sm text-white/75">
-              <li>
-                <Link href="/authors" className="transition-colors hover:text-white">
-                  Top Authors
-                </Link>
+        <nav aria-label="About WonderBuzz365">
+          <h2 className={headingClass}>
+            <Link href="/p/about-us" className="hover:text-white">About Us</Link>
+          </h2>
+          <ul className="mt-4 space-y-2.5 font-ui text-sm text-white/75">
+            {informationLinks.map(({ href, label }) => (
+              <li key={href}>
+                <Link href={href} className="hover:text-white">{label}</Link>
               </li>
-              <li>
-                <Link href="/p/about-us" className="transition-colors hover:text-white">
-                  Our Newsroom
-                </Link>
-              </li>
-              <li>
-                <Link href="/p/contact-us" className="transition-colors hover:text-white">
-                  Contact Us
-                </Link>
-              </li>
-              <li>
-                <Link href="/p/cookie-policy" className="transition-colors hover:text-white">
-                  Cookie Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/p/terms-of-service" className="transition-colors hover:text-white">
-                  Terms of Service
-                </Link>
-              </li>
-              <li>
-                <Link href="/p/privacy-policy" className="transition-colors hover:text-white">
-                  Privacy Policy
-                </Link>
-              </li>
-            </ul>
-          </div>
+            ))}
+          </ul>
+        </nav>
 
-          {/* Col 3: Trending Stories */}
-          <div className="lg:col-span-4">
-            <h3 className="font-ui text-xs font-bold uppercase tracking-widest text-[#e4a41e]">
-              Trending
-            </h3>
-            <div className="mt-4 space-y-4">
-              {trending.slice(0, 3).map((art) => (
-                <div key={art.id} className="group border-b border-white/10 pb-3.5 last:border-b-0 last:pb-0">
+        {trending.length > 0 && (
+          <section className="min-w-0" aria-labelledby="footer-trending">
+            <h2 id="footer-trending" className={headingClass}>Trending</h2>
+            <ul className="mt-4 space-y-4">
+              {trending.slice(0, 3).map((article) => (
+                <li key={article.id} className="border-b border-white/10 pb-3.5 last:border-b-0 last:pb-0">
                   <Link
-                    href={`/category/${art.category.slug}`}
+                    href={`/category/${article.category.slug}`}
                     className="font-ui text-[11px] font-bold uppercase tracking-wider text-[#9c99ff] hover:text-[#e4a41e]"
                   >
-                    {art.category.name}
+                    {article.category.name}
                   </Link>
-                  <h4 className="mt-1 font-display text-sm font-bold leading-snug text-white transition-colors group-hover:text-[#e4a41e] line-clamp-2">
-                    <Link href={`/${art.slug}`}>{art.title}</Link>
-                  </h4>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Col 4: Categories with Counts */}
-          <div className="lg:col-span-3">
-            <h3 className="font-ui text-xs font-bold uppercase tracking-widest text-[#e4a41e]">
-              Categories
-            </h3>
-            <ul className="mt-4 divide-y divide-white/10">
-              {categories.map((cat) => (
-                <li key={cat.slug}>
                   <Link
-                    href={`/category/${cat.slug}`}
-                    className="group flex items-center justify-between py-2.5 font-ui text-sm text-white/80 transition-colors hover:text-white"
+                    href={`/${article.slug}`}
+                    className="mt-1 line-clamp-2 break-words font-display text-sm font-bold leading-snug hover:text-[#e4a41e]"
                   >
-                    <span className="font-medium group-hover:text-[#e4a41e]">{cat.name}</span>
-                    <span className="bg-white/10 px-2 py-0.5 text-xs font-semibold text-white/75 group-hover:bg-[#504bdc] group-hover:text-white">
-                      {cat.post_count}
+                    {article.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {categories.length > 0 && (
+          <nav className="min-w-0" aria-labelledby="footer-categories">
+            <h2 id="footer-categories" className={headingClass}>Categories</h2>
+            <ul className="mt-2 divide-y divide-white/10">
+              {categories.map((category) => (
+                <li key={category.slug}>
+                  <Link
+                    href={`/category/${category.slug}`}
+                    className="group flex items-center justify-between gap-3 py-2.5 font-ui text-sm text-white/80"
+                  >
+                    <span className="min-w-0 break-words group-hover:text-[#e4a41e]">{category.name}</span>
+                    <span className="shrink-0 bg-white/10 px-2 py-0.5 text-xs text-white/75">
+                      {category.post_count}
                     </span>
                   </Link>
                 </li>
               ))}
             </ul>
-          </div>
-        </div>
+          </nav>
+        )}
       </div>
 
-      {/* TIER 2: BOTTOM LEGAL BAR + SOCIALS + SCROLL TO TOP */}
       <div className="border-t border-white/15">
-        <div className="container-editorial flex flex-col items-center justify-between gap-4 py-6 text-xs text-white/60 sm:flex-row">
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            <span>© {new Date().getFullYear()} WonderBuzz365. All rights reserved.</span>
-            <Link href="/p/privacy-policy" className="hover:text-white">
-              Privacy
-            </Link>
-            <Link href="/p/terms-of-service" className="hover:text-white">
-              Terms
-            </Link>
-            <Link href="/p/contact-us" className="hover:text-white">
-              Contact
-            </Link>
-          </div>
-
-          <div className="flex items-center gap-4">
-            {["Facebook", "Instagram", "X", "TikTok", "YouTube"].map((social) => (
-              <a
-                key={social}
-                href={`https://${social.toLowerCase()}.com`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-ui text-xs font-semibold text-white/70 transition-colors hover:text-[#e4a41e]"
-              >
-                {social}
-              </a>
-            ))}
-            <button
-              type="button"
-              onClick={scrollToTop}
-              aria-label="Scroll to top"
-              className="ml-2 flex h-9 w-9 cursor-pointer items-center justify-center bg-[#504bdc] text-white transition-colors hover:bg-[#e4a41e] hover:text-black"
-            >
-              <ArrowUp className="h-4 w-4" />
-            </button>
-          </div>
+        <div className="container-editorial flex flex-col gap-3 py-5 font-ui text-xs text-white/65 lg:flex-row lg:items-center lg:justify-between">
+          <nav aria-label="Contact and policies">
+            <ul className="flex flex-wrap gap-x-5 gap-y-2">
+              {informationLinks.map(({ href, label }) => (
+                <li key={href}>
+                  <Link href={href} className="hover:text-white">{label}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <p>© {new Date().getFullYear()} WonderBuzz365. All rights reserved.</p>
         </div>
       </div>
     </footer>
