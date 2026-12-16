@@ -13,9 +13,10 @@ import (
 	"time"
 )
 
-type PasswordResetSender interface {
+type AccountEmailSender interface {
 	Configured() bool
 	SendPasswordReset(context.Context, string, string) error
+	SendEmailVerification(context.Context, string, string) error
 }
 
 type SMTP struct {
@@ -27,10 +28,23 @@ type SMTP struct {
 func (s *SMTP) Configured() bool {
 	from, err := mail.ParseAddress(s.From)
 	return s.Host != "" && s.Port > 0 && s.Port <= 65535 && err == nil && from.Address != "" && !strings.ContainsAny(s.From, "\r\n") &&
+		(s.Username == "" || s.Password != "") &&
 		(s.TLSMode == "starttls" || s.TLSMode == "tls" || s.TLSMode == "none")
 }
 
 func (s *SMTP) SendPasswordReset(ctx context.Context, recipient, resetURL string) error {
+	body := "A password reset was requested for your WonderBuzz365 account.\r\n\r\nSet a new password using this link:\r\n" + resetURL +
+		"\r\n\r\nThis link expires in 30 minutes and can be used once.\r\nIf you did not request this, you can ignore this email.\r\n"
+	return s.send(ctx, recipient, "Reset your WonderBuzz365 password", body)
+}
+
+func (s *SMTP) SendEmailVerification(ctx context.Context, recipient, verificationURL string) error {
+	body := "Verify your email to finish creating your WonderBuzz365 account.\r\n\r\n" + verificationURL +
+		"\r\n\r\nThis link expires in 30 minutes and can be used once.\r\nIf you did not request this, you can ignore this email.\r\n"
+	return s.send(ctx, recipient, "Verify your WonderBuzz365 email address", body)
+}
+
+func (s *SMTP) send(ctx context.Context, recipient, subject, body string) error {
 	if !s.Configured() || strings.ContainsAny(recipient, "\r\n") {
 		return errors.New("invalid mail configuration")
 	}
@@ -84,7 +98,7 @@ func (s *SMTP) SendPasswordReset(ctx context.Context, recipient, resetURL string
 	if err != nil {
 		return err
 	}
-	message := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: Reset your WonderBuzz365 password\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nA password reset was requested for your WonderBuzz365 account.\r\n\r\nSet a new password using this link:\r\n%s\r\n\r\nThis link expires in 30 minutes and can be used once.\r\nIf you did not request this, you can ignore this email.\r\n", from.String(), recipient, resetURL)
+	message := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s", from.String(), recipient, subject, body)
 	if _, err := writer.Write([]byte(message)); err != nil {
 		_ = writer.Close()
 		return err

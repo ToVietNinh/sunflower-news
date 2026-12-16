@@ -25,15 +25,15 @@ type resetLimit struct {
 	count int
 	until time.Time
 }
-type passwordRecovery struct {
-	sender  mailer.PasswordResetSender
+type accountMail struct {
+	sender  mailer.AccountEmailSender
 	baseURL string
 	slots   chan struct{}
 	mu      sync.Mutex
 	limits  map[string]resetLimit
 }
 
-func (p *passwordRecovery) allow(key string, maximum int, window time.Duration) bool {
+func (p *accountMail) allow(key string, maximum int, window time.Duration) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
@@ -67,8 +67,14 @@ func resetIP(r *http.Request) string {
 	return r.RemoteAddr
 }
 
-func (h *AuthHandler) ConfigurePasswordRecovery(sender mailer.PasswordResetSender, frontendURL string) {
-	h.recovery = &passwordRecovery{sender: sender, baseURL: strings.TrimRight(frontendURL, "/"), slots: make(chan struct{}, 8), limits: make(map[string]resetLimit)}
+func (p *accountMail) configured() bool {
+	base, err := url.Parse(p.baseURL)
+	return p.sender != nil && p.sender.Configured() && err == nil && base.Host != "" && base.User == nil &&
+		base.RawQuery == "" && base.Fragment == "" && (base.Scheme == "https" || base.Scheme == "http")
+}
+
+func (h *AuthHandler) ConfigureAccountEmail(sender mailer.AccountEmailSender, frontendURL string) {
+	h.accountMail = &accountMail{sender: sender, baseURL: strings.TrimRight(frontendURL, "/"), slots: make(chan struct{}, 8), limits: make(map[string]resetLimit)}
 }
 
 func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
@@ -86,9 +92,8 @@ func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "VALIDATION_ERROR", "Enter a valid email address")
 		return
 	}
-	p := h.recovery
-	base, err := url.Parse(p.baseURL)
-	if p.sender == nil || !p.sender.Configured() || err != nil || base.Host == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || (base.Scheme != "https" && base.Scheme != "http") {
+	p := h.accountMail
+	if !p.configured() {
 		writeError(w, 503, "EMAIL_UNAVAILABLE", "Password reset email is temporarily unavailable. Please try again later.")
 		return
 	}
@@ -149,7 +154,7 @@ func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 
 func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if !h.recovery.allow("reset:"+resetIP(r), 15, 15*time.Minute) {
+	if !h.accountMail.allow("reset:"+resetIP(r), 15, 15*time.Minute) {
 		w.Header().Set("Retry-After", "900")
 		writeError(w, 429, "RATE_LIMITED", "Too many attempts. Please try again later.")
 		return

@@ -21,7 +21,6 @@ interface AuthContextValue {
   isStaff: boolean;
   passwordChanged: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
-  register: (name: string, email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   resetPassword: (token: string, password: string) => Promise<void>;
@@ -76,23 +75,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.data.user;
   }, []);
 
-  const register = useCallback(
-    async (name: string, email: string, password: string): Promise<AuthUser> => {
-      const res = await clientApiFetch<{ user: AuthUser; token: string }>(
-        "/api/v1/auth/register",
-        {
-          method: "POST",
-          body: JSON.stringify({ name, email, password }),
-        }
-      );
-      setStoredToken(res.data.token);
-      setPasswordChanged(false);
-      setUser(res.data.user);
-      return res.data.user;
-    },
-    []
-  );
-
   const logout = useCallback(async () => {
     try {
       await clientApiFetch("/api/v1/auth/logout", { method: "POST" });
@@ -130,7 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, isStaff, passwordChanged, login, register, logout, changePassword, resetPassword, refreshUser }}
+      value={{ user, loading, isStaff, passwordChanged, login, logout, changePassword, resetPassword, refreshUser }}
     >
       {children}
     </AuthContext.Provider>

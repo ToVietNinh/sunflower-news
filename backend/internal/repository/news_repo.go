@@ -776,6 +776,10 @@ func (r *NewsRepository) GetUserBySlug(ctx context.Context, slug string) (*domai
 }
 
 func (r *NewsRepository) CreateUser(ctx context.Context, u *domain.Author) error {
+	return createUser(ctx, r.db, u)
+}
+
+func createUser(ctx context.Context, db sqlx.ExecerContext, u *domain.Author) error {
 	u.Email = strings.ToLower(strings.TrimSpace(u.Email))
 	if u.Slug == "" {
 		u.Slug = util.Slugify(u.Name)
@@ -795,7 +799,7 @@ func (r *NewsRepository) CreateUser(ctx context.Context, u *domain.Author) error
 		if attempt > 0 {
 			u.Slug = fmt.Sprintf("%s-%d", baseSlug, attempt+1)
 		}
-		res, err := r.db.ExecContext(ctx, `
+		res, err := db.ExecContext(ctx, `
 			INSERT INTO users (email, password_hash, name, slug, newsroom_role, avatar_url, bio, twitter_url, linkedin_url, system_role, status)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`, u.Email, u.PasswordHash, u.Name, u.Slug, u.Role, u.AvatarURL, u.Bio, u.Twitter, u.LinkedIn, u.SystemRole, u.Status)

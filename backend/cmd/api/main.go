@@ -92,6 +92,12 @@ func main() {
 				schedCtx, cancel := context.WithTimeout(workerCtx, 5*time.Second)
 				published, err := repo.PublishScheduledPosts(schedCtx)
 				cancel()
+				registrationCtx, cancel := context.WithTimeout(workerCtx, 5*time.Second)
+				cleanupErr := repo.DeleteExpiredRegistrations(registrationCtx)
+				cancel()
+				if cleanupErr != nil && workerCtx.Err() == nil {
+					slog.Warn("failed to delete expired registration tokens", "error", cleanupErr)
+				}
 				if err != nil && workerCtx.Err() == nil {
 					slog.Warn("failed to publish scheduled posts", "error", err)
 				}

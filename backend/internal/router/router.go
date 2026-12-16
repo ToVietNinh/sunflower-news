@@ -53,7 +53,7 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 	if cfg.Env == "production" && !strings.HasPrefix(cfg.FrontendURL, "https://") {
 		cfg.FrontendURL = ""
 	}
-	authH.ConfigurePasswordRecovery(sender, cfg.FrontendURL)
+	authH.ConfigureAccountEmail(sender, cfg.FrontendURL)
 	adminH := handler.NewAdminHandler(repo, memCache, cfg.UploadDir, cfg.PublicURL, evaluator)
 
 	// Health check
@@ -85,6 +85,7 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 
 		// Auth routes
 		r.Post("/auth/register", authH.Register)
+		r.Post("/auth/verify-email", authH.VerifyEmail)
 		r.Post("/auth/login", authH.Login)
 		r.Post("/auth/forgot-password", authH.ForgotPassword)
 		r.Post("/auth/reset-password", authH.ResetPassword)
