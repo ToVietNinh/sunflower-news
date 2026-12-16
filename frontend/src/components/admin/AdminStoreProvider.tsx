@@ -96,7 +96,8 @@ interface AdminContextValue extends AdminState {
   toggleSubscriberStatus: (id: number) => Promise<void>;
   deleteSubscriber: (id: number) => Promise<void>;
   saveStaticPage: (page: StaticPage) => Promise<void>;
-  saveUser: (user: Omit<AdminUser, "id"> & { id?: number; password?: string }) => Promise<boolean>;
+  saveUser: (user: Omit<AdminUser, "id"> & { password: string }) => Promise<boolean>;
+  updateUserRole: (id: number, role: AdminUser["system_role"]) => Promise<void>;
   deleteUser: (id: number) => Promise<void>;
   uploadMedia: (file: File) => Promise<string | null>;
   evaluatePost: (input: {
@@ -426,25 +427,18 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
   );
 
   const saveUser = useCallback(
-    async (input: Omit<AdminUser, "id"> & { id?: number; password?: string }): Promise<boolean> => {
+    async (input: Omit<AdminUser, "id"> & { password: string }): Promise<boolean> => {
+      if (user?.system_role !== "admin") return false;
       try {
-        const res = input.id
-          ? await clientApiFetch<AdminUser>(`/api/v1/admin/users/${input.id}`, {
-              method: "PUT",
-              body: JSON.stringify(input),
-            })
-          : await clientApiFetch<AdminUser>("/api/v1/admin/users", {
-              method: "POST",
-              body: JSON.stringify(input),
-            });
-        const saved = res.data;
+        const { data: saved } = await clientApiFetch<AdminUser>("/api/v1/admin/users", {
+          method: "POST",
+          body: JSON.stringify(input),
+        });
         setState((prev) => ({
           ...prev,
-          users: input.id
-            ? prev.users.map((u) => (u.id === input.id ? { ...u, ...saved } : u))
-            : [...prev.users, saved],
+          users: [...prev.users, saved],
         }));
-        notify(input.id ? "Team member updated in MySQL" : "Team member added to MySQL");
+        notify("Team member added");
         void refreshAll();
         return true;
       } catch (err) {
@@ -452,11 +446,33 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
         return false;
       }
     },
-    [notify, handleApiError, refreshAll]
+    [user, notify, handleApiError, refreshAll]
+  );
+
+  const updateUserRole = useCallback(
+    async (id: number, role: AdminUser["system_role"]) => {
+      if (user?.system_role !== "admin" || user.id === id) return;
+      try {
+        const { data } = await clientApiFetch<{ system_role: AdminUser["system_role"] }>(`/api/v1/admin/users/${id}/role`, {
+          method: "PATCH",
+          body: JSON.stringify({ system_role: role }),
+        });
+        setState((prev) => ({
+          ...prev,
+          users: prev.users.map((member) => member.id === id ? { ...member, system_role: data.system_role } : member),
+        }));
+        notify("Role updated");
+        void refreshAll();
+      } catch (err) {
+        handleApiError(err, "Failed to update role");
+      }
+    },
+    [user, notify, handleApiError, refreshAll]
   );
 
   const deleteUser = useCallback(
     async (id: number) => {
+      if (user?.system_role !== "admin" || user.id === id) return;
       try {
         await clientApiFetch(`/api/v1/admin/users/${id}`, { method: "DELETE" });
         setState((prev) => ({ ...prev, users: prev.users.filter((u) => u.id !== id) }));
@@ -466,7 +482,7 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
         handleApiError(err, "Cannot delete team member");
       }
     },
-    [notify, handleApiError, refreshAll]
+    [user, notify, handleApiError, refreshAll]
   );
 
   const uploadMedia = useCallback(
@@ -537,6 +553,7 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
         deleteSubscriber,
         saveStaticPage,
         saveUser,
+        updateUserRole,
         deleteUser,
         uploadMedia,
         evaluatePost,

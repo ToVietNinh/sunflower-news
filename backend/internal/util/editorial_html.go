@@ -45,7 +45,14 @@ func appendEditorialNode(parent, node *html.Node) {
 		"table", "tbody", "td", "th", "thead", "tfoot", "tr", "u", "ul":
 		clean := &html.Node{Type: html.ElementNode, DataAtom: node.DataAtom, Data: node.Data}
 		for _, attr := range node.Attr {
-			if attr.Namespace == "" && editorialAttributeAllowed(node.Data, attr) {
+			if attr.Namespace != "" {
+				continue
+			}
+			if attr.Key == "style" {
+				if style := editorialAlignment(node.Data, attr.Val); style != "" {
+					clean.Attr = append(clean.Attr, html.Attribute{Key: "style", Val: style})
+				}
+			} else if editorialAttributeAllowed(node.Data, attr) {
 				clean.Attr = append(clean.Attr, attr)
 			}
 		}
@@ -55,6 +62,25 @@ func appendEditorialNode(parent, node *html.Node) {
 	for child := node.FirstChild; child != nil; child = child.NextSibling {
 		appendEditorialNode(parent, child)
 	}
+}
+
+func editorialAlignment(tag, style string) string {
+	switch tag {
+	case "p", "h1", "h2", "h3", "h4", "h5", "h6":
+	default:
+		return ""
+	}
+	for _, declaration := range strings.Split(style, ";") {
+		property, value, ok := strings.Cut(declaration, ":")
+		if !ok || !strings.EqualFold(strings.TrimSpace(property), "text-align") {
+			continue
+		}
+		switch alignment := strings.ToLower(strings.TrimSpace(value)); alignment {
+		case "left", "center", "right", "justify":
+			return "text-align: " + alignment
+		}
+	}
+	return ""
 }
 
 func editorialAttributeAllowed(tag string, attr html.Attribute) bool {

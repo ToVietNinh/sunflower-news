@@ -128,6 +128,30 @@ func TestNewsroomWithMySQL(t *testing.T) {
 	request("GET", "/admin/users", readerToken, "", http.StatusForbidden)
 	request("GET", "/admin/users", adminToken, "", http.StatusOK)
 	request("POST", "/admin/users", adminToken, `{"name":"New team member","email":"team@example.test"}`, http.StatusBadRequest)
+	t.Run("only admins can change another account's role", func(t *testing.T) {
+		target, _ := createUser("role-target", "reader")
+		_, editorToken := createUser("role-editor", "editor")
+		path := fmt.Sprintf("/admin/users/%d/role", target.ID)
+		body := `{"system_role":"editor","name":"Ignore profile edits on this endpoint","status":"suspended"}`
+		request("PATCH", path, "", body, http.StatusUnauthorized)
+		for _, token := range []string{readerToken, authorToken, editorToken} {
+			request("PATCH", path, token, body, http.StatusForbidden)
+		}
+		self := fmt.Sprintf("/admin/users/%d", admin.ID)
+		request("PATCH", self+"/role", adminToken, body, http.StatusForbidden)
+		request("PUT", self, adminToken, body, http.StatusForbidden)
+		request("DELETE", self, adminToken, "", http.StatusForbidden)
+		request("PATCH", path, adminToken, `{"system_role":"owner"}`, http.StatusBadRequest)
+		request("PATCH", path, adminToken, body, http.StatusOK)
+		request("PATCH", path, adminToken, body, http.StatusOK)
+		updated, err := repo.GetUserByID(ctx, target.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if updated.SystemRole != "editor" || updated.Name != target.Name || updated.Status != target.Status {
+			t.Fatal("role update should change only the system role")
+		}
+	})
 	request("POST", "/admin/posts", authorToken, fmt.Sprintf(`{"title":"Draft","category_id":%d,"status":"published"}`, category.ID), http.StatusForbidden)
 	draft := request("POST", "/admin/posts", authorToken, fmt.Sprintf(`{"title":"Draft","category_id":%d,"content_html":"<p>Notes</p>"}`, category.ID), http.StatusCreated)
 	var created struct{ Data domain.Article }

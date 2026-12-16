@@ -153,6 +153,7 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 				r.Get("/users", adminH.ListUsers)
 				r.Post("/users", adminH.CreateUser)
 				r.Put("/users/{id}", adminH.UpdateUser)
+				r.Patch("/users/{id}/role", adminH.UpdateUserRole)
 				r.Delete("/users/{id}", adminH.DeleteUser)
 			})
 		})

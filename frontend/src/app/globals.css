@@ -260,6 +260,52 @@ body {
   color: #000000;
 }
 
+.article-prose table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 1.25rem 0;
+  overflow-wrap: anywhere;
+}
+
+.article-prose :is(th, td) {
+  border: 1px solid #d8d8d8;
+  padding: 0.45rem 0.65rem;
+  vertical-align: top;
+}
+
+.article-prose th {
+  background: #f5f5f8;
+  text-align: left;
+}
+
+.article-prose :is(th, td) p:last-child {
+  margin-bottom: 0;
+}
+
+.editorial-writing-surface p:first-of-type::first-letter {
+  float: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.editorial-writing-surface .is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #777;
+  pointer-events: none;
+}
+
+.editorial-writing-surface .selectedCell {
+  background: #eeedff;
+}
+
+.editorial-writing-surface .tableWrapper {
+  overflow-x: auto;
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;

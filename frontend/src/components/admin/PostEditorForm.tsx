@@ -1,27 +1,20 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  Bold,
   CheckCircle2,
   Eye,
-  Heading2,
-  Heading3,
-  Image as ImageIcon,
-  Italic,
-  Link2,
-  List,
   Loader2,
-  Quote,
   Save,
   Sparkles,
   Trash2,
   Upload,
   XCircle,
 } from "lucide-react";
+import { ArticleVisualEditor, supportsVisualEditing } from "@/components/admin/ArticleVisualEditor";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { clientApiFetch } from "@/lib/http";
 import type { ArticleFormat, PostEvaluationResult } from "@/types/news";
@@ -81,7 +74,6 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   const authors = initialPost && !postAuthors.some((author) => author.id === initialPost.author.id)
     ? [initialPost.author, ...postAuthors]
     : postAuthors;
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
@@ -91,10 +83,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   const [slug, setSlug] = useState(initialPost?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(Boolean(initialPost));
   const [excerpt, setExcerpt] = useState(initialPost?.excerpt ?? "");
-  const [contentHtml, setContentHtml] = useState(
-    initialPost?.content_html ??
-      "<p>Start writing your lead paragraph here...</p>\n<h2>Key Takeaway</h2>\n<p>Add supporting details, quotes, and field observations.</p>"
-  );
+  const [contentHtml, setContentHtml] = useState(initialPost?.content_html ?? "");
   const [status, setStatus] = useState<PostStatus>(initialPost?.status ?? "draft");
   const [categoryId, setCategoryId] = useState<number>(
     initialPost?.category.id ?? categories[0]?.id ?? 0
@@ -117,7 +106,10 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   const [isRecommended, setIsRecommended] = useState(initialPost?.is_recommended ?? false);
   const [originalLocalTime] = useState(() => localDateTime(initialPost?.published_at));
   const [publishedAt, setPublishedAt] = useState(originalLocalTime);
-  const [editorMode, setEditorMode] = useState<"write" | "preview">("write");
+  const [editorMode, setEditorMode] = useState<"write" | "html" | "preview">(
+    () => supportsVisualEditing(initialPost?.content_html ?? "") ? "write" : "html"
+  );
+  const canEditVisually = useMemo(() => supportsVisualEditing(contentHtml), [contentHtml]);
   const [previewHTML, setPreviewHTML] = useState("");
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState("");
@@ -131,25 +123,6 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
     if (!slugTouched) {
       setSlug(slugify(val));
     }
-  };
-
-  const insertSnippet = (before: string, after = "", placeholder = "text") => {
-    const el = textareaRef.current;
-    if (!el) {
-      setContentHtml((prev) => `${prev}\n${before}${placeholder}${after}`);
-      return;
-    }
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const selected = contentHtml.slice(start, end) || placeholder;
-    const next =
-      contentHtml.slice(0, start) + before + selected + after + contentHtml.slice(end);
-    setContentHtml(next);
-    requestAnimationFrame(() => {
-      el.focus();
-      const cursorPos = start + before.length + selected.length;
-      el.setSelectionRange(cursorPos, cursorPos);
-    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -510,122 +483,51 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
             </div>
           </div>
 
-          {/* Rich Content Editor + Live Preview */}
-          <div className="border border-[#e5e5e5] bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eaeaea] bg-[#fafafa] px-4 py-2.5">
-              {/* Formatting Toolbar */}
-              <div className="flex flex-wrap items-center gap-1">
-                <ToolbarBtn
-                  label="Bold"
-                  onClick={() => insertSnippet("<strong>", "</strong>", "bold text")}
-                >
-                  <Bold className="h-4 w-4" />
-                </ToolbarBtn>
-                <ToolbarBtn
-                  label="Italic"
-                  onClick={() => insertSnippet("<em>", "</em>", "italic text")}
-                >
-                  <Italic className="h-4 w-4" />
-                </ToolbarBtn>
-                <ToolbarBtn
-                  label="Heading 2"
-                  onClick={() => insertSnippet("\n<h2>", "</h2>\n", "Section Subheading")}
-                >
-                  <Heading2 className="h-4 w-4" />
-                </ToolbarBtn>
-                <ToolbarBtn
-                  label="Heading 3"
-                  onClick={() => insertSnippet("\n<h3>", "</h3>\n", "Subsection")}
-                >
-                  <Heading3 className="h-4 w-4" />
-                </ToolbarBtn>
-                <ToolbarBtn
-                  label="Pull Quote"
-                  onClick={() =>
-                    insertSnippet(
-                      "\n<blockquote><p>&ldquo;",
-                      "&rdquo;</p></blockquote>\n",
-                      "Notable quote from an interview..."
-                    )
-                  }
-                >
-                  <Quote className="h-4 w-4" />
-                </ToolbarBtn>
-                <ToolbarBtn
-                  label="Bullet List"
-                  onClick={() =>
-                    insertSnippet(
-                      "\n<ul>\n  <li>",
-                      "</li>\n  <li>Second takeaway</li>\n</ul>\n",
-                      "First key point"
-                    )
-                  }
-                >
-                  <List className="h-4 w-4" />
-                </ToolbarBtn>
-                <ToolbarBtn
-                  label="Insert Link"
-                  onClick={() =>
-                    insertSnippet('<a href="https://">', "</a>", "link text")
-                  }
-                >
-                  <Link2 className="h-4 w-4" />
-                </ToolbarBtn>
-                <ToolbarBtn
-                  label="Insert Figure Image"
-                  onClick={() =>
-                    insertSnippet(
-                      '\n<figure>\n  <img src="',
-                      '" alt="Caption" />\n  <figcaption>Photo caption here.</figcaption>\n</figure>\n',
-                      "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1200&q=80"
-                    )
-                  }
-                >
-                  <ImageIcon className="h-4 w-4" />
-                </ToolbarBtn>
-              </div>
-
-              {/* Write / Preview Switch */}
-              <div className="flex border border-[#dddddd] bg-white p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setEditorMode("write")}
-                  className={`cursor-pointer px-3 py-1 font-ui text-xs font-bold uppercase ${
-                    editorMode === "write" ? "bg-black text-white" : "text-[#666666]"
-                  }`}
-                >
-                  Write HTML
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void showPreview()}
-                  disabled={previewing}
-                  className={`cursor-pointer px-3 py-1 font-ui text-xs font-bold uppercase ${
-                    editorMode === "preview" ? "bg-black text-white" : "text-[#666666]"
-                  }`}
-                >
-                  {previewing ? "Preparing…" : "Preview"}
-                </button>
+          <section aria-labelledby="article-body-title" className="min-w-0 border border-[#e5e5e5] bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2.5">
+              <h2 id="article-body-title" className="font-display text-sm font-bold">Article Body</h2>
+              <div className="flex gap-1" role="group" aria-label="Article editor view">
+                {(["write", "preview", "html"] as const).map((mode) => (
+                  <button
+                    type="button"
+                    key={mode}
+                    aria-pressed={editorMode === mode}
+                    disabled={(mode === "write" && !canEditVisually) || (mode === "preview" && previewing)}
+                    onClick={() => mode === "preview" ? void showPreview() : setEditorMode(mode)}
+                    className={`cursor-pointer rounded-sm px-3 py-1.5 font-ui text-xs font-semibold disabled:opacity-50 ${editorMode === mode ? "bg-black text-white" : "text-muted hover:bg-[#f3f3f3]"}`}
+                  >
+                    {mode === "write" ? "Write" : mode === "html" ? "HTML" : previewing ? "Preparing…" : "Preview"}
+                  </button>
+                ))}
               </div>
             </div>
-
-            {editorMode === "write" ? (
-              <textarea
-                ref={textareaRef}
-                rows={18}
-                value={contentHtml}
-                onChange={(e) => setContentHtml(e.target.value)}
-                className="w-full p-5 font-mono text-sm leading-relaxed text-[#222222] outline-none"
-              />
-            ) : (
-              <div className="min-h-[420px] p-6 sm:p-8">
-                <div
-                  className="article-prose max-w-3xl"
-                  dangerouslySetInnerHTML={{ __html: previewHTML }}
-                />
+            {canEditVisually && (
+              <div hidden={editorMode !== "write"}>
+                <ArticleVisualEditor value={contentHtml} onChange={setContentHtml} uploadImage={uploadMedia} />
               </div>
             )}
-          </div>
+            {editorMode === "html" && (
+              <>
+                {!canEditVisually && (
+                  <p className="border-b border-hairline px-4 py-2 font-ui text-xs text-muted">
+                    This article uses HTML that cannot be edited in the visual editor.
+                  </p>
+                )}
+                <textarea
+                  aria-label="Article body HTML"
+                  rows={18}
+                  value={contentHtml}
+                  onChange={(event) => setContentHtml(event.target.value)}
+                  className="w-full p-5 font-mono text-sm leading-relaxed text-[#222222] outline-none"
+                />
+              </>
+            )}
+            {editorMode === "preview" && (
+              <div className="min-h-[420px] p-6 sm:p-8">
+                <div className="article-prose max-w-3xl" dangerouslySetInnerHTML={{ __html: previewHTML }} />
+              </div>
+            )}
+          </section>
         </div>
 
         {/* Right 4 Cols: Publishing Settings, Media, Taxonomy */}
@@ -831,27 +733,5 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
         </div>
       </div>
     </form>
-  );
-}
-
-function ToolbarBtn({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      className="flex h-8 w-8 cursor-pointer items-center justify-center border border-transparent text-[#333333] hover:border-[#dddddd] hover:bg-white hover:text-[#504bdc]"
-    >
-      {children}
-    </button>
   );
 }

@@ -837,6 +837,20 @@ func (r *NewsRepository) UpdateUser(ctx context.Context, u *domain.Author) error
 	return nil
 }
 
+func (r *NewsRepository) UpdateUserRole(ctx context.Context, id uint64, role string) error {
+	result, err := r.db.ExecContext(ctx, `UPDATE users SET system_role = ? WHERE id = ?`, role, id)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil || count > 0 {
+		return err
+	}
+	// MySQL reports no changed rows when the requested role is already set.
+	_, err = r.GetUserByID(ctx, id)
+	return err
+}
+
 func (r *NewsRepository) DeleteUser(ctx context.Context, id uint64) error {
 	tx, err := r.beginBookmarkTx(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {

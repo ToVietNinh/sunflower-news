@@ -5,6 +5,15 @@ import (
 	"testing"
 )
 
+func TestSanitizeEditorialHTMLPreservesOnlySafeAlignment(t *testing.T) {
+	input := `<p style="color:red; TEXT-ALIGN: CENTER; background:url(https://example.test/a)">Centered</p>` +
+		`<h2 style="text-align:url(https://example.test/b)">Heading</h2><img src="/uploads/test.png" style="text-align:right">`
+	want := `<p style="text-align: center">Centered</p><h2>Heading</h2><img src="/uploads/test.png"/>`
+	if got := SanitizeEditorialHTML(input); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 func TestSanitizeEditorialHTML(t *testing.T) {
 	input := `<h2>Report &amp; analysis</h2><figure><img src="/uploads/report.jpg" alt="Report"><figcaption>Field visit</figcaption></figure>
 <a href="https://example.org/report">Source</a><a href="data:text/plain,notes">Notes</a>

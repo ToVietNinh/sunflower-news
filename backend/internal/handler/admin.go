@@ -599,6 +599,10 @@ func (h *AdminHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_ID", "Invalid user ID")
 		return
 	}
+	if id == auth.FromContext(r.Context()).UserID {
+		writeError(w, http.StatusForbidden, "SELF_MANAGEMENT_FORBIDDEN", "You cannot change your own account in Team & Roles")
+		return
+	}
 	var body domain.Author
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
@@ -618,10 +622,49 @@ func (h *AdminHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, body)
 }
 
+func (h *AdminHandler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseUint(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id == 0 {
+		writeError(w, http.StatusBadRequest, "INVALID_ID", "Invalid user ID")
+		return
+	}
+	if id == auth.FromContext(r.Context()).UserID {
+		writeError(w, http.StatusForbidden, "SELF_MANAGEMENT_FORBIDDEN", "You cannot change your own role")
+		return
+	}
+	var body struct {
+		Role string `json:"system_role"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
+		return
+	}
+	switch body.Role {
+	case "admin", "editor", "author", "reader":
+	default:
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid system role")
+		return
+	}
+	if err := h.repo.UpdateUserRole(r.Context(), id, body.Role); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "User not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "UPDATE_FAILED", "Could not update the system role")
+		return
+	}
+	h.cache.InvalidatePrefix("public:top-authors")
+	writeJSON(w, http.StatusOK, body)
+}
+
 func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseUint(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_ID", "Invalid user ID")
+		return
+	}
+	if id == auth.FromContext(r.Context()).UserID {
+		writeError(w, http.StatusForbidden, "SELF_MANAGEMENT_FORBIDDEN", "You cannot remove your own account")
 		return
 	}
 	if err := h.repo.DeleteUser(r.Context(), id); err != nil {

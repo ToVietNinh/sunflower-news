@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Plus, Shield, Trash2 } from "lucide-react";
 import { useAdminStore, type AdminUser } from "@/components/admin/AdminStoreProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
 
 function slugify(s: string) {
   return s
@@ -13,7 +14,8 @@ function slugify(s: string) {
 }
 
 export default function AdminUsersPage() {
-  const { users, saveUser, deleteUser } = useAdminStore();
+  const { user } = useAuth();
+  const { users, saveUser, updateUserRole, deleteUser } = useAdminStore();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -22,6 +24,11 @@ export default function AdminUsersPage() {
   const [systemRole, setSystemRole] = useState<AdminUser["system_role"]>("author");
   const [bio, setBio] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [updatingRole, setUpdatingRole] = useState<number | null>(null);
+
+  if (user?.system_role !== "admin") {
+    return <p className="font-ui text-sm text-muted">Team &amp; Roles is available to administrators.</p>;
+  }
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,22 +205,30 @@ export default function AdminUsersPage() {
                     <span className="font-ui text-xs font-bold text-black">
                       {storyCount} {storyCount === 1 ? "story" : "stories"}
                     </span>
-                    <select
-                      value={u.system_role}
-                      onChange={(e) =>
-                        saveUser({
-                          ...u,
-                          system_role: e.target.value as AdminUser["system_role"],
-                        })
-                      }
-                      className="h-8 cursor-pointer border border-[#dddddd] bg-white px-2 font-ui text-xs font-bold uppercase outline-none"
-                    >
-                      <option value="admin">Admin</option>
-                      <option value="editor">Editor</option>
-                      <option value="author">Author</option>
-                      <option value="reader">Reader</option>
-                    </select>
-                    {users.length > 1 && (
+                    {u.id === user.id ? (
+                      <span className="font-ui text-xs text-muted">Your account</span>
+                    ) : (
+                      <select
+                        aria-label={`Role for ${u.name}`}
+                        value={u.system_role}
+                        disabled={updatingRole !== null}
+                        onChange={async (e) => {
+                          setUpdatingRole(u.id);
+                          try {
+                            await updateUserRole(u.id, e.target.value as AdminUser["system_role"]);
+                          } finally {
+                            setUpdatingRole(null);
+                          }
+                        }}
+                        className="h-8 cursor-pointer border border-[#dddddd] bg-white px-2 font-ui text-xs font-bold uppercase disabled:opacity-60"
+                      >
+                        <option value="admin">Admin</option>
+                        <option value="editor">Editor</option>
+                        <option value="author">Author</option>
+                        <option value="reader">Reader</option>
+                      </select>
+                    )}
+                    {u.id !== user.id && (
                       <button
                         type="button"
                         onClick={() => deleteUser(u.id)}
