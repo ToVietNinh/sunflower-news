@@ -79,6 +79,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   const [evaluating, setEvaluating] = useState(false);
   const [evaluationState, setEvaluation] = useState<{ source: string; result: PostEvaluationResult } | null>(null);
 
+  const [seoTitle, setSeoTitle] = useState(initialPost?.seoTitle ?? "");
   const [title, setTitle] = useState(initialPost?.title ?? "");
   const [slug, setSlug] = useState(initialPost?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(Boolean(initialPost));
@@ -98,6 +99,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
     initialPost?.featured_image ??
       "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1200&q=80"
   );
+  const [imageSize, setImageSize] = useState<{ src: string; width: number } | null>(null);
   const [imageCaption, setImageCaption] = useState(initialPost?.image_caption ?? "");
   const [tagsInput, setTagsInput] = useState(
     initialPost?.tags.map((t) => t.name).join(", ") ?? "Community, Local"
@@ -162,6 +164,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
     const saved = await savePost({
       id: initialPost?.id,
       title: title.trim(),
+      seoTitle: seoTitle.trim(),
       slug: finalSlug,
       excerpt: excerpt.trim() || title.trim(),
       content_html: contentHtml,
@@ -449,6 +452,14 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
             </div>
 
             <div>
+              <label htmlFor="seo-title" className="mb-1.5 block font-ui text-xs font-bold uppercase tracking-wider text-black">SEO title (optional)</label>
+              <input id="seo-title" value={seoTitle} onChange={(e) => setSeoTitle(e.target.value)} maxLength={255}
+                placeholder="Leave blank to shorten the headline automatically"
+                className="w-full border border-[#d8d8d8] px-4 py-3 outline-none focus:border-[#504bdc]" />
+              <p className="mt-1 text-xs text-[#777777]">Aim for fewer than 60 characters. The article headline stays unchanged.</p>
+            </div>
+
+            <div>
               <label className="mb-1.5 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
                 URL Slug
               </label>
@@ -695,11 +706,19 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
             {featuredImage && (
               <div className="aspect-[16/10] w-full overflow-hidden bg-[#f4f4f4]">
                 <img
+                  key={featuredImage}
                   src={featuredImage}
+                  onLoad={(event) => setImageSize({ src: featuredImage, width: event.currentTarget.naturalWidth })}
+                  onError={() => setImageSize(null)}
                   alt="Preview"
                   className="h-full w-full object-cover"
                 />
               </div>
+            )}
+            {imageSize?.src === featuredImage && imageSize.width > 0 && imageSize.width < 1200 && (
+              <p role="status" className="font-ui text-xs text-amber-800">
+                This image is {imageSize.width}px wide. For Google Discover, choose a relevant original image at least 1200px wide.
+              </p>
             )}
             <label className="flex w-full cursor-pointer items-center justify-center gap-2 border border-dashed border-[#cccccc] bg-[#fafafa] py-2 font-ui text-xs font-bold uppercase tracking-wider text-black transition-colors hover:border-[#504bdc] hover:text-[#504bdc]">
               {uploading ? (

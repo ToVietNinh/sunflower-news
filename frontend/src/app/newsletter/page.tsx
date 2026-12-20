@@ -1,12 +1,15 @@
+import { pageMetadata } from "@/lib/seo";
 import React from "react";
 import type { Metadata } from "next";
 import { Check, Mail } from "lucide-react";
 import { NewsletterForm } from "@/components/shared/NewsletterForm";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Newsletter",
-  description: "Subscribe to WonderBuzz365 for our latest stories and weekend editorial digests.",
-};
+  description: "Subscribe to the WonderBuzz365 newsletter for independent news, thoughtful perspectives and a selection of our latest reporting and weekend editorial stories.",
+  path: "/newsletter",
+  noindex: false,
+});
 
 const BENEFITS = [
   "Curated roundup of top local and national reporting",

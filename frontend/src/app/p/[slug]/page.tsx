@@ -1,3 +1,4 @@
+import { pageMetadata } from "@/lib/seo";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -15,11 +16,13 @@ interface StaticPageProps {
 export async function generateMetadata({ params }: StaticPageProps): Promise<Metadata> {
   const { slug } = await params;
   const page = await fetchStaticPage(slug);
-  if (!page) return { title: "Page Not Found" };
-  return {
+  if (!page) notFound();
+  return pageMetadata({
     title: page.title,
-    description: page.subtitle,
-  };
+    description: page.subtitle + " " + page.content_html,
+    path: `/p/${encodeURIComponent(slug)}`,
+    image: undefined,
+  });
 }
 
 export default async function StaticContentPage({ params }: StaticPageProps) {

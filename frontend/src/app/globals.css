@@ -323,3 +323,10 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #504bdc;
 }
+
+/* Reserve space for editorial images without intrinsic dimensions. */
+.article-prose img:not([width][height]) {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+}

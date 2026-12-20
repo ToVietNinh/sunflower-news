@@ -1,3 +1,4 @@
+import { pageMetadata } from "@/lib/seo";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -8,11 +9,12 @@ import { AdCreative } from "@/components/shared/AdCreative";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Top Authors",
-  description:
-    "Discover the top journalists on WonderBuzz365 ranked by reader-favorited stories and readership.",
-};
+  description: "Meet the journalists behind WonderBuzz365. Explore their reporting, reader favorites and latest stories across local news, culture, education and innovation.",
+  path: "/authors",
+  noindex: false,
+});
 
 export default async function TopAuthorsPage() {
   const [topAuthors, categories, ads] = await Promise.all([

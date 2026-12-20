@@ -137,7 +137,7 @@ export function AuthorsLeaderboardClient({
                   </div>
 
                   <Link href={`/author/${entry.author.slug}`} className="shrink-0">
-                    <img
+                    <img loading="lazy" decoding="async" width={112} height={112}
                       src={entry.author.avatar_url}
                       alt={entry.author.name}
                       className="h-20 w-20 rounded-full object-cover ring-4 ring-white shadow-sm"
@@ -204,7 +204,7 @@ export function AuthorsLeaderboardClient({
                       href={`/${story.slug}`}
                       className="group flex items-start gap-3.5 border-b border-[#eaeaea] pb-4 last:border-b-0 last:pb-0"
                     >
-                      <img
+                      <img loading="lazy" decoding="async" width={112} height={112}
                         src={story.featured_image}
                         alt={story.title}
                         className="h-16 w-24 shrink-0 object-cover bg-[#eaeaea]"

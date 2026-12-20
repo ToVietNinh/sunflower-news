@@ -242,7 +242,7 @@ func (r *NewsRepository) listPosts(ctx context.Context, f PostFilter, count bool
 		contentColumn = "'' AS content_html"
 	}
 	listQuery := fmt.Sprintf(`
-		SELECT DISTINCT p.id, p.title, p.slug, p.excerpt, %s, p.featured_image,
+		SELECT DISTINCT p.id, p.seo_title, p.modified_at, p.title, p.slug, p.excerpt, %s, p.featured_image,
 		       p.image_caption, p.format, p.video_duration, p.video_url, p.status,
 		       p.is_featured, p.is_recommended, p.view_count, p.favorite_count,
 		       p.reading_time_min, p.author_id, p.category_id, p.published_at
@@ -267,7 +267,7 @@ func (r *NewsRepository) listPosts(ctx context.Context, f PostFilter, count bool
 
 func (r *NewsRepository) GetPostBySlug(ctx context.Context, slug string) (*domain.Article, error) {
 	const q = `
-		SELECT id, title, slug, excerpt, content_html, featured_image, image_caption,
+		SELECT id, seo_title, modified_at, title, slug, excerpt, content_html, featured_image, image_caption,
 		       format, video_duration, video_url, status, is_featured, is_recommended,
 		       view_count, favorite_count, reading_time_min, author_id, category_id, published_at
 		FROM posts WHERE slug = ? LIMIT 1
@@ -297,7 +297,7 @@ func (r *NewsRepository) PublishedPostID(ctx context.Context, slug string) (uint
 
 func (r *NewsRepository) GetPostByID(ctx context.Context, id uint64) (*domain.Article, error) {
 	const q = `
-		SELECT id, title, slug, excerpt, content_html, featured_image, image_caption,
+		SELECT id, seo_title, modified_at, title, slug, excerpt, content_html, featured_image, image_caption,
 		       format, video_duration, video_url, status, is_featured, is_recommended,
 		       view_count, favorite_count, reading_time_min, author_id, category_id, published_at
 		FROM posts WHERE id = ? LIMIT 1
@@ -434,12 +434,12 @@ func (r *NewsRepository) CreatePost(ctx context.Context, post *domain.Article, t
 
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO posts (
-			title, slug, excerpt, content_html, content_plain, featured_image, image_caption,
+			seo_title, title, slug, excerpt, content_html, content_plain, featured_image, image_caption,
 			format, video_duration, video_url, status, is_featured, is_recommended,
 			view_count, favorite_count, reading_time_min, author_id, category_id, published_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
-		post.Title, post.Slug, post.Excerpt, post.ContentHTML, post.ContentPlain,
+		post.SEOTitle, post.Title, post.Slug, post.Excerpt, post.ContentHTML, post.ContentPlain,
 		post.FeaturedImage, post.ImageCaption, post.Format, post.VideoDuration, post.VideoURL,
 		post.Status, post.IsFeatured, post.IsRecommended, post.ViewCount, post.FavoriteCount,
 		post.ReadingTimeMin, post.AuthorID, post.CategoryID, post.PublishedAt,
@@ -480,13 +480,13 @@ func (r *NewsRepository) UpdatePost(ctx context.Context, post *domain.Article, t
 
 	res, err := tx.ExecContext(ctx, `
 		UPDATE posts SET
-			title = ?, slug = ?, excerpt = ?, content_html = ?, content_plain = ?,
+			modified_at = UTC_TIMESTAMP(), seo_title = ?, title = ?, slug = ?, excerpt = ?, content_html = ?, content_plain = ?,
 			featured_image = ?, image_caption = ?, format = ?, video_duration = ?, video_url = ?,
 			status = ?, is_featured = ?, is_recommended = ?, reading_time_min = ?,
 			author_id = ?, category_id = ?, published_at = ?
 		WHERE id = ?
 	`,
-		post.Title, post.Slug, post.Excerpt, post.ContentHTML, post.ContentPlain,
+		post.SEOTitle, post.Title, post.Slug, post.Excerpt, post.ContentHTML, post.ContentPlain,
 		post.FeaturedImage, post.ImageCaption, post.Format, post.VideoDuration, post.VideoURL,
 		post.Status, post.IsFeatured, post.IsRecommended, post.ReadingTimeMin,
 		post.AuthorID, post.CategoryID, post.PublishedAt, post.ID,
@@ -912,7 +912,7 @@ func (r *NewsRepository) articlesByIDs(ctx context.Context, ids []uint64) ([]dom
 	for start := 0; start < len(ids); start += 100 {
 		end := min(start+100, len(ids))
 		query, args, err := sqlx.In(`
-			SELECT id, title, slug, excerpt, '' AS content_html, featured_image, image_caption,
+			SELECT id, seo_title, modified_at, title, slug, excerpt, '' AS content_html, featured_image, image_caption,
 			       format, video_duration, video_url, status, is_featured, is_recommended,
 			       view_count, favorite_count, reading_time_min, author_id, category_id, published_at
 			FROM posts WHERE status = 'published' AND id IN (?)

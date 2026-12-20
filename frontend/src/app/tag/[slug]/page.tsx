@@ -1,3 +1,4 @@
+import { pageMetadata } from "@/lib/seo";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -15,11 +16,13 @@ interface TagPageProps {
 export async function generateMetadata({ params }: TagPageProps): Promise<Metadata> {
   const { slug } = await params;
   const data = await fetchTagPageData(slug);
-  if (!data) return { title: "Topic Not Found" };
-  return {
+  if (!data) notFound();
+  return pageMetadata({
     title: `#${data.tag.name}`,
-    description: `All stories tagged with ${data.tag.name} on WonderBuzz365.`,
-  };
+    description: `Read the latest stories about ${data.tag.name} on WonderBuzz365, with independent reporting, insights and perspectives from our journalists.`,
+    path: `/tag/${encodeURIComponent(slug)}`,
+    image: data.articles[0]?.featured_image,
+  });
 }
 
 export default async function TagPage({ params }: TagPageProps) {

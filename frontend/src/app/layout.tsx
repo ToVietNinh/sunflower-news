@@ -34,6 +34,7 @@ const redHatDisplay = Red_Hat_Display({
 });
 
 const siteMetadata: Metadata = {
+  robots: { "max-image-preview": "large" },
   title: {
     default: "WonderBuzz365 — Independent Journalism, Culture & Innovation",
     template: "%s | WonderBuzz365",

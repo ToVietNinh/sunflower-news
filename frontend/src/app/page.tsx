@@ -1,3 +1,4 @@
+import { absoluteURL, pageMetadata, SITE_TITLE, SITE_DESCRIPTION } from "@/lib/seo";
 import React from "react";
 import { fetchHomeAds, fetchHomeData } from "@/lib/api";
 import { ArticleCard } from "@/components/shared/ArticleCard";
@@ -7,6 +8,16 @@ import { TopAuthorsSection } from "@/components/home/TopAuthorsSection";
 import { AdCreative } from "@/components/shared/AdCreative";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata() {
+  const data = await fetchHomeData();
+  return pageMetadata({
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    path: "/",
+    image: data.hero_featured?.featured_image,
+  });
+}
 
 export default async function HomePage() {
   const [data, ads] = await Promise.all([fetchHomeData(), fetchHomeAds()]);
@@ -20,6 +31,10 @@ export default async function HomePage() {
 
   return (
     <div>
+      <h1 className="sr-only">WonderBuzz365 — Latest news and stories</h1>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+        "@context": "https://schema.org", "@type": "WebSite", name: "WonderBuzz365", url: absoluteURL("/"),
+      }).replace(/</g, "\\u003c") }} />
       {topAd && (
         <section className="border-b border-[#eaeaea] bg-[#fafafa] py-4">
           <div className="container-editorial">

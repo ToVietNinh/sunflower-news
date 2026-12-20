@@ -101,6 +101,7 @@ func (h *AdminHandler) GetPost(w http.ResponseWriter, r *http.Request) {
 }
 
 type postUpsertPayload struct {
+	SEOTitle      *string  `json:"seoTitle"`
 	Title         string   `json:"title"`
 	Slug          string   `json:"slug"`
 	Excerpt       string   `json:"excerpt"`
@@ -188,6 +189,10 @@ func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		PublishedAt:   pubAt,
 	}
 
+	if body.SEOTitle != nil {
+		art.SEOTitle = strings.TrimSpace(*body.SEOTitle)
+	}
+
 	if err := h.repo.CreatePost(r.Context(), art, body.Tags); err != nil {
 		writeError(w, http.StatusBadRequest, "CREATE_FAILED", err.Error())
 		return
@@ -235,6 +240,10 @@ func (h *AdminHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	pubAt, ok := postPublishTime(w, body.PublishedAt, status, existing.PublishedAt)
 	if !ok {
 		return
+	}
+
+	if body.SEOTitle != nil {
+		existing.SEOTitle = strings.TrimSpace(*body.SEOTitle)
 	}
 
 	if strings.TrimSpace(body.Title) != "" {

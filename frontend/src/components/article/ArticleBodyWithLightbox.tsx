@@ -10,6 +10,11 @@ interface ArticleBodyWithLightboxProps {
 export function ArticleBodyWithLightbox({ html }: ArticleBodyWithLightboxProps) {
   const [lightboxImg, setLightboxImg] = useState<{ src: string; alt: string } | null>(null);
 
+  // Article body images are below the hero; emit lazy attributes during SSR too.
+  const lazyHtml = html.replace(/<img\b[^>]*>/gi, (tag) => tag
+    .replace(/\sloading\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\s*\/?>$/, ' loading="lazy" decoding="async">'));
+
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (target.tagName === "IMG") {
@@ -23,7 +28,7 @@ export function ArticleBodyWithLightbox({ html }: ArticleBodyWithLightboxProps) 
       <div
         onClick={handleClick}
         className="article-prose"
-        dangerouslySetInnerHTML={{ __html: html }}
+        dangerouslySetInnerHTML={{ __html: lazyHtml }}
       />
 
       {lightboxImg && (

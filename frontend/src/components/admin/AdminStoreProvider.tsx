@@ -204,6 +204,7 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
     async (input: Omit<AdminPost, "id"> & { id?: number }): Promise<AdminPost | null> => {
       const payload = {
         title: input.title,
+        seoTitle: input.seoTitle,
         slug: input.slug,
         excerpt: input.excerpt,
         content_html: input.content_html,

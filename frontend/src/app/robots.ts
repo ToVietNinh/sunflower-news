@@ -9,7 +9,9 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/api/", "/admin", "/account/", "/bookmarks", "/login", "/register", "/forgot-password", "/reset-password", "/search"],
+      // HTML pages must remain crawlable for Google to see their noindex metadata.
+      // Avoid prefix rules such as /search that also block /search-for-... articles.
+      disallow: ["/api/"],
     },
     sitemap: site ? new URL("/sitemap.xml", site).href : undefined,
   };

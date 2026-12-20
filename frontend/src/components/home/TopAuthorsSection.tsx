@@ -104,7 +104,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
               <div className="relative shrink-0">
                 <Link href={`/author/${leader.author.slug}`}>
-                  <img
+                  <img loading="lazy" decoding="async" width={112} height={112}
                     src={leader.author.avatar_url}
                     alt={leader.author.name}
                     className="h-24 w-24 rounded-full object-cover ring-4 ring-[#e4a41e] sm:h-28 sm:w-28"
@@ -190,7 +190,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
               </span>
               <Link href={`/${leader.top_article.slug}`} className="group mt-3 block">
                 <div className="aspect-[16/9] w-full overflow-hidden bg-white/10">
-                  <img
+                  <img loading="lazy" decoding="async" width={112} height={112}
                     src={leader.top_article.featured_image}
                     alt={leader.top_article.title}
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -232,7 +232,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <Link href={`/author/${item.author.slug}`} className="relative shrink-0">
-                    <img
+                    <img loading="lazy" decoding="async" width={112} height={112}
                       src={item.author.avatar_url}
                       alt={item.author.name}
                       className="h-16 w-16 rounded-full object-cover ring-2 ring-[#eaeaea] transition-all group-hover:ring-[#504bdc]"

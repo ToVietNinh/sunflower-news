@@ -30,6 +30,8 @@ export interface Tag {
 export type ArticleFormat = "article" | "video";
 
 export interface Article {
+  seoTitle?: string;
+  modified_at?: string;
   id: number;
   title: string;
   slug: string;

@@ -1,3 +1,4 @@
+import { absoluteURL, articleModifiedDate, metaDescription, pageMetadata, truncateText } from "@/lib/seo";
 import { ArticleImage } from "@/components/shared/ArticleImage";
 import React from "react";
 import Link from "next/link";
@@ -24,18 +25,22 @@ interface ArticlePageProps {
 export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
   const { slug } = await params;
   const data = await fetchArticleDetail(slug);
-  if (!data) return { title: "Article Not Found" };
+  if (!data) notFound();
 
+  const { article } = data;
+  const metadata = pageMetadata({
+    title: article.seoTitle?.trim() || truncateText(article.title, 59),
+    description: metaDescription(article.excerpt, article.content_html),
+    path: `/${encodeURIComponent(article.slug)}`, image: article.featured_image, article: true,
+  });
   return {
-    title: data.article.title,
-    description: data.article.excerpt,
+    ...metadata,
     openGraph: {
+      ...metadata.openGraph,
       type: "article",
-      title: data.article.title,
-      description: data.article.excerpt,
-      publishedTime: data.article.published_at,
-      authors: [getArticleAuthorName(data.article.author)],
-      images: [{ url: data.article.featured_image }],
+      publishedTime: article.published_at,
+      modifiedTime: articleModifiedDate(article.published_at, article.modified_at),
+      authors: [getArticleAuthorName(article.author)],
     },
   };
 }
@@ -59,6 +64,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
 
   const { article, related, trending } = data;
   const authorName = getArticleAuthorName(article.author);
+  const modifiedDate = articleModifiedDate(article.published_at, article.modified_at);
   const placements = new Map(ads.map((ad) => [ad.slotId, ad]));
   const topAd = placements.get("article-top-leaderboard");
   const middleAd = placements.get("article-in-content-mid");
@@ -75,17 +81,33 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
     "@context": "https://schema.org",
     "@type": "NewsArticle",
     headline: article.title,
-    description: article.excerpt,
-    image: [article.featured_image],
+    description: metaDescription(article.excerpt, article.content_html),
+    image: article.featured_image ? [absoluteURL(article.featured_image)] : undefined,
+    mainEntityOfPage: absoluteURL(`/${encodeURIComponent(article.slug)}`),
+    dateModified: articleModifiedDate(article.published_at, article.modified_at),
     datePublished: article.published_at,
     author: {
       "@type": article.author.system_role === "admin" ? "Organization" : "Person",
       name: authorName,
+      url: absoluteURL(article.author.system_role === "admin" ? "/" : `/author/${encodeURIComponent(article.author.slug)}`),
     },
     publisher: {
       "@type": "Organization",
       name: "WonderBuzz365",
+      url: absoluteURL("/"),
     },
+  };
+
+  const breadcrumb = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: absoluteURL("/") },
+      { "@type": "ListItem", position: 2, name: article.category.name,
+        item: absoluteURL(`/category/${encodeURIComponent(article.category.slug)}`) },
+      { "@type": "ListItem", position: 3, name: article.title,
+        item: absoluteURL(`/${encodeURIComponent(article.slug)}`) },
+    ],
   };
 
   return (
@@ -94,7 +116,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
       <ReadingProgressBar />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify([jsonLd, breadcrumb]).replace(/</g, "\\u003c") }}
       />
 
       <article className="bg-white">
@@ -168,7 +190,10 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                         {article.author.system_role === "admin" && "By "}{authorName}
                       </Link>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 font-ui text-xs text-[#777777]">
-                        <span>{formatPublishDate(article.published_at)}</span>
+                        <time dateTime={article.published_at}>{formatPublishDate(article.published_at)}</time>
+                        {modifiedDate !== article.published_at && (
+                          <span>· Updated <time dateTime={modifiedDate}>{formatPublishDate(modifiedDate)}</time></span>
+                        )}
                         <span>·</span>
                         <span className="inline-flex items-center gap-1">
                           <Eye className="h-3 w-3" /> {formatViews(article.view_count)}

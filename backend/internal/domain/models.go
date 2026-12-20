@@ -39,30 +39,32 @@ type Tag struct {
 }
 
 type Article struct {
-	ID             uint64    `db:"id" json:"id"`
-	Title          string    `db:"title" json:"title"`
-	Slug           string    `db:"slug" json:"slug"`
-	Excerpt        string    `db:"excerpt" json:"excerpt"`
-	ContentHTML    string    `db:"content_html" json:"content_html"`
-	ContentPlain   string    `db:"content_plain" json:"-"`
-	FeaturedImage  string    `db:"featured_image" json:"featured_image"`
-	ImageCaption   string    `db:"image_caption" json:"image_caption"`
-	Format         string    `db:"format" json:"format"`
-	VideoDuration  string    `db:"video_duration" json:"video_duration,omitempty"`
-	VideoURL       string    `db:"video_url" json:"video_url,omitempty"`
-	Status         string    `db:"status" json:"status"`
-	IsFeatured     bool      `db:"is_featured" json:"is_featured"`
-	IsRecommended  bool      `db:"is_recommended" json:"is_recommended"`
-	IsExclusive    bool      `db:"-" json:"is_exclusive"`
-	ViewCount      uint64    `db:"view_count" json:"view_count"`
-	FavoriteCount  uint64    `db:"favorite_count" json:"favorite_count"`
-	ReadingTimeMin int       `db:"reading_time_min" json:"reading_time_min"`
-	AuthorID       uint64    `db:"author_id" json:"-"`
-	CategoryID     uint64    `db:"category_id" json:"-"`
-	PublishedAt    time.Time `db:"published_at" json:"published_at"`
-	Author         Author    `db:"-" json:"author"`
-	Category       Category  `db:"-" json:"category"`
-	Tags           []Tag     `db:"-" json:"tags"`
+	SEOTitle       string     `db:"seo_title" json:"seoTitle,omitempty"`
+	ModifiedAt     *time.Time `db:"modified_at" json:"modified_at,omitempty"`
+	ID             uint64     `db:"id" json:"id"`
+	Title          string     `db:"title" json:"title"`
+	Slug           string     `db:"slug" json:"slug"`
+	Excerpt        string     `db:"excerpt" json:"excerpt"`
+	ContentHTML    string     `db:"content_html" json:"content_html"`
+	ContentPlain   string     `db:"content_plain" json:"-"`
+	FeaturedImage  string     `db:"featured_image" json:"featured_image"`
+	ImageCaption   string     `db:"image_caption" json:"image_caption"`
+	Format         string     `db:"format" json:"format"`
+	VideoDuration  string     `db:"video_duration" json:"video_duration,omitempty"`
+	VideoURL       string     `db:"video_url" json:"video_url,omitempty"`
+	Status         string     `db:"status" json:"status"`
+	IsFeatured     bool       `db:"is_featured" json:"is_featured"`
+	IsRecommended  bool       `db:"is_recommended" json:"is_recommended"`
+	IsExclusive    bool       `db:"-" json:"is_exclusive"`
+	ViewCount      uint64     `db:"view_count" json:"view_count"`
+	FavoriteCount  uint64     `db:"favorite_count" json:"favorite_count"`
+	ReadingTimeMin int        `db:"reading_time_min" json:"reading_time_min"`
+	AuthorID       uint64     `db:"author_id" json:"-"`
+	CategoryID     uint64     `db:"category_id" json:"-"`
+	PublishedAt    time.Time  `db:"published_at" json:"published_at"`
+	Author         Author     `db:"-" json:"author"`
+	Category       Category   `db:"-" json:"category"`
+	Tags           []Tag      `db:"-" json:"tags"`
 }
 
 type TopAuthorStats struct {

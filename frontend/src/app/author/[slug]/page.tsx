@@ -1,3 +1,4 @@
+import { pageMetadata } from "@/lib/seo";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -15,11 +16,13 @@ interface AuthorPageProps {
 export async function generateMetadata({ params }: AuthorPageProps): Promise<Metadata> {
   const { slug } = await params;
   const data = await fetchAuthorPageData(slug);
-  if (!data) return { title: "Author Not Found" };
-  return {
+  if (!data) notFound();
+  return pageMetadata({
     title: data.author.name,
-    description: data.author.bio,
-  };
+    description: data.author.bio || `Read the latest articles by ${data.author.name} on WonderBuzz365. Browse published stories, reporting and perspectives, and explore more from this author.`,
+    path: `/author/${encodeURIComponent(slug)}`,
+    image: data.author.avatar_url,
+  });
 }
 
 export default async function AuthorPage({ params }: AuthorPageProps) {
@@ -46,7 +49,7 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
           </nav>
 
           <div className="flex flex-col items-start gap-6 sm:flex-row sm:items-center">
-            <img
+            <img loading="lazy" decoding="async" width={112} height={112}
               src={author.avatar_url}
               alt={author.name}
               className="h-24 w-24 rounded-full object-cover ring-4 ring-white shadow-md sm:h-28 sm:w-28"

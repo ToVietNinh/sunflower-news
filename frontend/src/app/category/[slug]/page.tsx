@@ -1,3 +1,4 @@
+import { pageMetadata } from "@/lib/seo";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -16,11 +17,13 @@ interface CategoryPageProps {
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
   const data = await fetchCategoryPageData(slug);
-  if (!data) return { title: "Section Not Found" };
-  return {
+  if (!data) notFound();
+  return pageMetadata({
     title: data.category.name,
     description: data.category.description,
-  };
+    path: `/category/${encodeURIComponent(slug)}`,
+    image: data.featured[0]?.featured_image,
+  });
 }
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
