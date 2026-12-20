@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Play } from "lucide-react";
 import type { Article } from "@/types/news";
 import { formatPublishDate } from "@/lib/api";
-import { getArticleAuthorName } from "@/lib/article-author";
+import { getArticleAuthorName, hasNamedByline } from "@/lib/article-author";
 import { BookmarkButton } from "./BookmarkButton";
 
 interface ArticleCardProps {
@@ -126,9 +126,13 @@ export function ArticleCard({
             <Link href={href}>{article.title}</Link>
           </h3>
           {showMeta && (
-            <span className="mt-1.5 font-ui text-[11px] text-[#777777]">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 font-ui text-[11px] text-[#777777]">
+              <Link href={`/author/${article.author.slug}`} className="font-semibold hover:text-[#504bdc]">
+                By {authorName}
+              </Link>
+              <span>·</span>
               {formatPublishDate(article.published_at)}
-            </span>
+            </div>
           )}
         </div>
       </article>
@@ -216,7 +220,7 @@ export function ArticleCard({
                 href={`/author/${article.author.slug}`}
                 className="font-semibold text-black hover:text-[#504bdc]"
               >
-                {article.author.system_role === "admin" && "By "}{authorName}
+                {!hasNamedByline(article.author) && "By "}{authorName}
               </Link>
               <span>·</span>
               <span>{formatPublishDate(article.published_at)}</span>
@@ -300,7 +304,7 @@ export function ArticleCard({
       </div>
 
       <div className="pt-3.5">
-        <div className="mb-1.5 flex items-center gap-2">
+        <div className="mb-1.5 flex flex-wrap items-center gap-2">
           <Link
             href={catHref}
             className="font-ui text-[12px] font-semibold uppercase tracking-wider text-[#504bdc] hover:text-black"
@@ -313,6 +317,10 @@ export function ArticleCard({
               <span className="font-ui text-[12px] text-[#777777]">
                 {formatPublishDate(article.published_at)}
               </span>
+              <span className="text-[#cccccc]">·</span>
+              <Link href={`/author/${article.author.slug}`} className="font-ui text-[12px] font-semibold text-[#777777] hover:text-[#504bdc]">
+                By {authorName}
+              </Link>
             </>
           )}
         </div>

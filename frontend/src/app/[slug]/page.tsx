@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ChevronRight, Eye, Play } from "lucide-react";
 import { fetchArticleAds, fetchArticleDetail, formatPublishDate, formatViews } from "@/lib/api";
-import { getArticleAuthorName } from "@/lib/article-author";
+import { getArticleAuthorName, hasNamedByline } from "@/lib/article-author";
 import { ReadingProgressBar } from "@/components/article/ReadingProgressBar";
 import { StickyShareBar } from "@/components/article/StickyShareBar";
 import { ArticleBodyWithLightbox } from "@/components/article/ArticleBodyWithLightbox";
@@ -87,9 +87,9 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
     dateModified: articleModifiedDate(article.published_at, article.modified_at),
     datePublished: article.published_at,
     author: {
-      "@type": article.author.system_role === "admin" ? "Organization" : "Person",
+      "@type": !hasNamedByline(article.author) ? "Organization" : "Person",
       name: authorName,
-      url: absoluteURL(article.author.system_role === "admin" ? "/" : `/author/${encodeURIComponent(article.author.slug)}`),
+      url: absoluteURL(!hasNamedByline(article.author) ? "/" : `/author/${encodeURIComponent(article.author.slug)}`),
     },
     publisher: {
       "@type": "Organization",
@@ -187,7 +187,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                         href={`/author/${article.author.slug}`}
                         className="font-display text-sm font-bold text-black hover:text-[#504bdc]"
                       >
-                        {article.author.system_role === "admin" && "By "}{authorName}
+                        {!hasNamedByline(article.author) && "By "}{authorName}
                       </Link>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 font-ui text-xs text-[#777777]">
                         <time dateTime={article.published_at}>{formatPublishDate(article.published_at)}</time>

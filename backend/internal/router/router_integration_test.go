@@ -98,6 +98,20 @@ func TestNewsroomWithMySQL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	t.Run("public author profiles include byline roles", func(t *testing.T) {
+		editor, _ := createUser("byline-editor", "editor")
+		for _, user := range []*domain.Author{admin, author, editor} {
+			var response struct {
+				Data struct {
+					Author domain.Author `json:"author"`
+				} `json:"data"`
+			}
+			checkJSON(request("GET", "/authors/"+user.Slug, "", "", http.StatusOK), &response)
+			if response.Data.Author.SystemRole != user.SystemRole {
+				t.Fatalf("profile %s role = %q, want %q", user.Slug, response.Data.Author.SystemRole, user.SystemRole)
+			}
+		}
+	})
 
 	category := &domain.Category{Name: "Local News", Slug: "local-news", ShowOnHome: true, SortOrder: 1}
 	if err := repo.CreateCategory(ctx, category); err != nil {

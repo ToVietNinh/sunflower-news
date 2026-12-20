@@ -759,7 +759,7 @@ func (r *NewsRepository) ChangePassword(ctx context.Context, userID uint64, curr
 func (r *NewsRepository) GetUserBySlug(ctx context.Context, slug string) (*domain.Author, error) {
 	var u domain.Author
 	err := r.db.GetContext(ctx, &u, `
-		SELECT id, name, slug, newsroom_role, avatar_url, bio, twitter_url, linkedin_url
+		SELECT id, name, slug, newsroom_role, avatar_url, bio, twitter_url, linkedin_url, system_role
 		FROM users WHERE slug = ? AND (
 			system_role IN ('admin', 'editor', 'author') OR EXISTS (
 				SELECT 1 FROM posts WHERE posts.author_id = users.id AND posts.status = 'published'

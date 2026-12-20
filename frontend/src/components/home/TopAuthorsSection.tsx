@@ -6,6 +6,7 @@ import { ArrowRight, Award, Bookmark, Eye, FileText, Heart } from "lucide-react"
 import type { TopAuthorStats } from "@/types/news";
 import { useBookmarks } from "@/components/providers/BookmarkProvider";
 import { formatViews } from "@/lib/api";
+import { getArticleAuthorName } from "@/lib/article-author";
 
 interface TopAuthorsSectionProps {
   authors: TopAuthorStats[];
@@ -106,7 +107,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                 <Link href={`/author/${leader.author.slug}`}>
                   <img loading="lazy" decoding="async" width={112} height={112}
                     src={leader.author.avatar_url}
-                    alt={leader.author.name}
+                    alt={getArticleAuthorName(leader.author)}
                     className="h-24 w-24 rounded-full object-cover ring-4 ring-[#e4a41e] sm:h-28 sm:w-28"
                   />
                 </Link>
@@ -135,7 +136,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                     href={`/author/${leader.author.slug}`}
                     className="transition-colors hover:text-[#e4a41e]"
                   >
-                    {leader.author.name}
+                    {getArticleAuthorName(leader.author)}
                   </Link>
                 </h3>
                 <p className="font-ui text-xs font-semibold uppercase tracking-wider text-[#9c99ff]">
@@ -215,7 +216,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                 href={`/author/${leader.author.slug}`}
                 className="inline-flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-widest text-white transition-colors hover:text-[#e4a41e]"
               >
-                <span>Read all stories by {leader.author.name}</span>
+                <span>Read all stories by {getArticleAuthorName(leader.author)}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -234,7 +235,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                   <Link href={`/author/${item.author.slug}`} className="relative shrink-0">
                     <img loading="lazy" decoding="async" width={112} height={112}
                       src={item.author.avatar_url}
-                      alt={item.author.name}
+                      alt={getArticleAuthorName(item.author)}
                       className="h-16 w-16 rounded-full object-cover ring-2 ring-[#eaeaea] transition-all group-hover:ring-[#504bdc]"
                     />
                   </Link>
@@ -256,7 +257,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                     href={`/author/${item.author.slug}`}
                     className="transition-colors hover:text-[#504bdc]"
                   >
-                    {item.author.name}
+                    {getArticleAuthorName(item.author)}
                   </Link>
                 </h3>
                 <p className="font-ui text-xs font-semibold text-[#504bdc]">

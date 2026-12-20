@@ -6,6 +6,7 @@ import { ArrowRight, Award, Bookmark, Eye, FileText, Heart } from "lucide-react"
 import type { Category, TopAuthorStats } from "@/types/news";
 import { useBookmarks } from "@/components/providers/BookmarkProvider";
 import { formatViews } from "@/lib/api";
+import { getArticleAuthorName } from "@/lib/article-author";
 
 interface AuthorsLeaderboardClientProps {
   authors: TopAuthorStats[];
@@ -139,7 +140,7 @@ export function AuthorsLeaderboardClient({
                   <Link href={`/author/${entry.author.slug}`} className="shrink-0">
                     <img loading="lazy" decoding="async" width={112} height={112}
                       src={entry.author.avatar_url}
-                      alt={entry.author.name}
+                      alt={getArticleAuthorName(entry.author)}
                       className="h-20 w-20 rounded-full object-cover ring-4 ring-white shadow-sm"
                     />
                   </Link>
@@ -153,7 +154,7 @@ export function AuthorsLeaderboardClient({
                         href={`/author/${entry.author.slug}`}
                         className="hover:text-[#504bdc]"
                       >
-                        {entry.author.name}
+                        {getArticleAuthorName(entry.author)}
                       </Link>
                     </h2>
                     <p className="mt-2 font-serif text-sm leading-[1.65] text-[#555555]">
@@ -195,7 +196,7 @@ export function AuthorsLeaderboardClient({
               {/* Right: Top 2 Most-Favorited Stories */}
               <div className="border-t border-[#eaeaea] bg-[#fafafa] p-6 sm:p-7 lg:col-span-6 lg:border-l lg:border-t-0">
                 <p className="mb-4 font-ui text-[11px] font-bold uppercase tracking-widest text-[#777777]">
-                  Most-Favorited Stories by {entry.author.name}
+                  Most-Favorited Stories by {getArticleAuthorName(entry.author)}
                 </p>
                 <div className="space-y-4">
                   {entry.top_two.map((story) => (
