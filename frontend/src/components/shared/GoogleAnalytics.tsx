@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import Script from "next/script";
+import { isPrivateRoute } from "@/lib/private-route";
 
 declare global {
   interface Window {
@@ -12,11 +13,9 @@ declare global {
   }
 }
 
-const privateRoute = /^\/(?:admin|account|bookmarks|login|register|forgot-password|reset-password)(?:\/|$)/;
-
 export function GoogleAnalytics({ measurementId }: { measurementId: string }) {
   const pathname = usePathname();
-  const isPrivate = privateRoute.test(pathname);
+  const isPrivate = isPrivateRoute(pathname);
   const initialized = useRef(false);
   const previousPage = useRef<string | null>(null);
 

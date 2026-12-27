@@ -22,6 +22,12 @@ trigger CI/CD
 3. Đặt `GA_MEASUREMENT_ID` trong `.env` cạnh file Docker Compose, hoặc trong `frontend/.env.local` nếu chạy Next.js trực tiếp. Với Compose production của WonderBuzz365, khi biến chưa được khai báo, mã mặc định là `G-7BVTYVMS2K`. Khai báo `GA_MEASUREMENT_ID=` để tắt Analytics. Frontend đọc mã lúc chạy. Sau khi triển khai phiên bản này, áp dụng thay đổi mã bằng `docker compose up -d --no-deps frontend` (production dùng `docker compose -f docker-compose.prod.yml up -d --no-deps frontend`), hoặc khởi động lại Next.js.
 4. Mở trang chủ rồi bấm vào một bài viết. Trong **Báo cáo → Thời gian thực**, kiểm tra sự kiện `page_view` cho hai trang. URL gửi đi chỉ gồm tên miền và đường dẫn. Trang quản trị, đăng nhập, đăng ký, mật khẩu và bookmark được loại khỏi thống kê.
 
+## Google AdSense
+
+Mã AdSense nằm trong `<head>` của mọi trang công khai, và `/ads.txt` khai báo tài khoản được bán quảng cáo. Trang quản trị, tài khoản, đăng nhập, đăng ký, mật khẩu và bookmark không tải mã này. Production mặc định dùng `pub-3206678489397003`; đặt `ADSENSE_PUBLISHER_ID` trong `.env` để đổi, hoặc để trống để tắt, rồi khởi động lại frontend như với Analytics.
+
+Nếu bật **Quảng cáo tự động** trong AdSense, thêm `/admin`, `/account`, `/bookmarks`, `/login`, `/register`, `/forgot-password` và `/reset-password` vào phần loại trừ trang.
+
 ## Hiệu suất và KPI của đội ngũ
 
 Trang **Performance** trong CMS (`/admin/performance`) cho biết số bài đã xuất bản, lượt xem Google Analytics và tiến độ KPI của từng người theo tháng. `admin` và `editor` xem được, chỉ `admin` đặt chỉ tiêu. Số bài lấy từ MySQL nên luôn có. Lượt xem cần kết nối GA4 Data API:

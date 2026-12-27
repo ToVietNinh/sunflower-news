@@ -9,6 +9,8 @@ import { BookmarkProvider } from "@/components/providers/BookmarkProvider";
 import { SiteChrome } from "@/components/layout/SiteChrome";
 import { PageLoading } from "@/components/shared/PageLoading";
 import { GoogleAnalytics } from "@/components/shared/GoogleAnalytics";
+import { GoogleAdSense } from "@/components/shared/GoogleAdSense";
+import { getAdSensePublisherId } from "@/lib/ads";
 import { fetchActiveAds, fetchNavigation, fetchAllCategories } from "@/lib/api";
 
 const epilogue = Epilogue({
@@ -90,13 +92,16 @@ async function SiteContent({
   );
 }
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  await connection();
+  const publisherId = getAdSensePublisherId();
   return (
     <html
       lang="en"
       className={`${epilogue.variable} ${merriweather.variable} ${redHatDisplay.variable}`}
     >
       <body className="flex min-h-screen flex-col bg-white text-black antialiased">
+        {publisherId && <GoogleAdSense publisherId={publisherId} />}
         <Suspense fallback={<main className="flex-1"><PageLoading /></main>}>
           <SiteContent>{children}</SiteContent>
         </Suspense>

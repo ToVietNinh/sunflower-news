@@ -85,6 +85,7 @@ services:
       SITE_URL: ${SITE_URL:-https://wonderbuzz365.com}
       GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
       GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
+      ADSENSE_PUBLISHER_ID: ${ADSENSE_PUBLISHER_ID:-}
     depends_on:
       - backend
     networks:
