@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -285,6 +286,46 @@ func TestNewsroomWithMySQL(t *testing.T) {
 		checkJSON(request("GET", "/home", "", "", http.StatusOK), &home)
 		if len(home.Data.Sections) != 2 || home.Data.Sections[0].Category.ID != general.ID {
 			t.Fatal("homepage did not reflect updated visibility")
+		}
+	})
+
+	t.Run("saving unchanged records succeeds", func(t *testing.T) {
+		target, _ := createUser("unchanged-user", "author")
+		if _, err := db.ExecContext(ctx, `INSERT INTO ad_slots (slot_id, name, page, dimensions, provider, enabled, code)
+			VALUES ('unchanged-slot', 'Unchanged slot', 'Global', '728x90', 'Custom HTML', 1, '<p>Ad</p>')`); err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct{ name, path, missing, body string }{
+			{"category", fmt.Sprintf("/admin/categories/%d", general.ID), "/admin/categories/999999", `{"name":"General","slug":"general","sort_order":2}`},
+			{"ad slot", "/admin/ads/unchanged-slot", "/admin/ads/missing-slot", `{"provider":"Custom HTML","enabled":true,"code":"<p>Ad</p>"}`},
+			{"user", fmt.Sprintf("/admin/users/%d", target.ID), "/admin/users/999999", `{"name":"Unchanged","role":"Reporter","system_role":"author"}`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				for i := 0; i < 2; i++ {
+					request("PUT", tc.path, adminToken, tc.body, http.StatusOK)
+				}
+				request("PUT", tc.missing, adminToken, tc.body, http.StatusNotFound)
+			})
+		}
+	})
+
+	t.Run("search accepts punctuation", func(t *testing.T) {
+		request("POST", "/admin/posts", adminToken, fmt.Sprintf(`{"title":"Learning C++ at night","category_id":%d,"status":"published","content_html":"<p>Compiler zebrafish lessons</p>"}`, general.ID), http.StatusCreated)
+		for _, tc := range []struct {
+			query string
+			want  int
+		}{
+			{"zebrafish", 1}, {"zebraf", 1}, {"zebrafish!", 1}, {`"zebrafish`, 1}, {"(zebrafish", 1},
+			{"+zebrafish*", 1}, {"zebrafish @5", 1}, {"-zebrafish", 1}, {"c++", 1}, {"C++", 1},
+			{"+++", 0}, {`"""`, 0}, {"***", 0}, {"()<>~@", 0},
+		} {
+			t.Run(tc.query, func(t *testing.T) {
+				var found struct{ Data []domain.Article }
+				checkJSON(request("GET", "/search?q="+url.QueryEscape(tc.query), "", "", http.StatusOK), &found)
+				if len(found.Data) != tc.want {
+					t.Fatalf("search returned %d articles, want %d", len(found.Data), tc.want)
+				}
+			})
 		}
 	})
 

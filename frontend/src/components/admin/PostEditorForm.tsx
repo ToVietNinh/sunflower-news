@@ -14,7 +14,7 @@ import {
   Upload,
   XCircle,
 } from "lucide-react";
-import { ArticleVisualEditor, supportsVisualEditing } from "@/components/admin/ArticleVisualEditor";
+import { ArticleVisualEditor, safeWebURL, supportsVisualEditing } from "@/components/admin/ArticleVisualEditor";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { clientApiFetch } from "@/lib/http";
 import type { ArticleFormat, PostEvaluationResult } from "@/types/news";
@@ -135,6 +135,11 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
       setError("Headline is required.");
       return;
     }
+    const imageURL = featuredImage.trim();
+    if (imageURL && !safeWebURL(imageURL)) {
+      setError("Enter an HTTP or HTTPS address for the featured image, or upload an image.");
+      return;
+    }
     const finalSlug = slug.trim() || slugify(title);
     const chosenCat = categories.find((c) => c.id === categoryId) ?? categories[0];
     const chosenAuthor = authors.find((author) => author.id === authorId);
@@ -168,7 +173,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
       slug: finalSlug,
       excerpt: excerpt.trim() || title.trim(),
       content_html: contentHtml,
-      featured_image: featuredImage.trim(),
+      featured_image: imageURL,
       image_caption: imageCaption.trim(),
       format,
       video_duration: format === "video" ? videoDuration.trim() || "05:00" : undefined,
@@ -735,7 +740,9 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
               />
             </label>
             <input
-              type="url"
+              type="text"
+              inputMode="url"
+              aria-label="Featured image address"
               value={featuredImage}
               onChange={(e) => setFeaturedImage(e.target.value)}
               placeholder="Or paste image URL (https://...)"

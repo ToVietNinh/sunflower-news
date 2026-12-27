@@ -108,6 +108,23 @@ func (r *NewsRepository) CreateCategory(ctx context.Context, cat *domain.Categor
 	return nil
 }
 
+// requireUpdatedRow returns ErrNotFound when an UPDATE matched no row. MySQL also
+// reports zero affected rows when the saved values are unchanged, so check existence.
+func (r *NewsRepository) requireUpdatedRow(ctx context.Context, res sql.Result, existsQuery string, id any) error {
+	n, err := res.RowsAffected()
+	if err != nil || n > 0 {
+		return err
+	}
+	var exists bool
+	if err := r.db.GetContext(ctx, &exists, existsQuery, id); err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (r *NewsRepository) UpdateCategory(ctx context.Context, cat *domain.Category) error {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE categories
@@ -117,10 +134,7 @@ func (r *NewsRepository) UpdateCategory(ctx context.Context, cat *domain.Categor
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return r.requireUpdatedRow(ctx, res, `SELECT EXISTS(SELECT 1 FROM categories WHERE id = ?)`, cat.ID)
 }
 
 func (r *NewsRepository) DeleteCategory(ctx context.Context, id uint64) error {
@@ -205,9 +219,9 @@ func (r *NewsRepository) listPosts(ctx context.Context, f PostFilter, count bool
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		like := "%" + q + "%"
-		if len(q) >= 3 {
+		if terms := util.FullTextQuery(q); terms != "" && len(q) >= 3 {
 			where = append(where, "(MATCH(p.title, p.excerpt, p.content_plain) AGAINST (? IN BOOLEAN MODE) OR p.title LIKE ? OR p.excerpt LIKE ?)")
-			args = append(args, q+"*", like, like)
+			args = append(args, terms, like, like)
 		} else {
 			where = append(where, "(p.title LIKE ? OR p.excerpt LIKE ?)")
 			args = append(args, like, like)
@@ -831,10 +845,7 @@ func (r *NewsRepository) UpdateUser(ctx context.Context, u *domain.Author) error
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return r.requireUpdatedRow(ctx, res, `SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)`, u.ID)
 }
 
 func (r *NewsRepository) UpdateUserRole(ctx context.Context, id uint64, role string) error {
@@ -1183,10 +1194,7 @@ func (r *NewsRepository) UpdateAdSlot(ctx context.Context, slot *domain.AdSlot) 
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return r.requireUpdatedRow(ctx, res, `SELECT EXISTS(SELECT 1 FROM ad_slots WHERE slot_id = ?)`, slot.SlotID)
 }
 
 func (r *NewsRepository) GetTagBySlug(ctx context.Context, slug string) (*domain.Tag, error) {

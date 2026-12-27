@@ -45,7 +45,7 @@ export function supportsVisualEditing(html: string) {
   return !/<figure\b[^>]*>\s*(?!\s*<img\b)|<ol\b[^>]*\breversed\b/i.test(html);
 }
 
-function safeWebURL(value: string, allowEmail = false) {
+export function safeWebURL(value: string, allowEmail = false) {
   const url = value.trim();
   if (!url || /[\\\s]/.test(url) || url.startsWith("//")) return false;
   if (url.startsWith("/") || url.startsWith("./") || url.startsWith("../") || url.startsWith("#")) return true;

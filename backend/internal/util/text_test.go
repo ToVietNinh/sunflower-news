@@ -24,3 +24,25 @@ func TestStripHTMLAndReadingTime(t *testing.T) {
 		t.Errorf("EstimateReadingTime = %d, want 1", mins)
 	}
 }
+
+func TestFullTextQuery(t *testing.T) {
+	cases := map[string]string{
+		"harbor":          "harbor*",
+		"harbor tr":       "harbor tr*",
+		"  tin tức mới  ": "tin tức mới*",
+		`"harbor trail"`:  "harbor trail",
+		"+harbor -trail*": "harbor trail",
+		"(harbor":         "harbor*",
+		"harbor @5":       "harbor",
+		"covid-19":        "covid",
+		"c++ tools":       "tools*",
+		"c++":             "",
+		`"()<>~*@`:        "",
+		"":                "",
+	}
+	for in, want := range cases {
+		if got := FullTextQuery(in); got != want {
+			t.Errorf("FullTextQuery(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
