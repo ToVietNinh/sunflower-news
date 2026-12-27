@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   AlertCircle,
+  BarChart3,
   ExternalLink,
   FileText,
   FolderTree,
@@ -29,6 +30,7 @@ import { BrandLogo } from "@/components/shared/BrandLogo";
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/posts", label: "Articles", icon: FileText, exact: false },
+  { href: "/admin/performance", label: "Performance", icon: BarChart3, exact: false },
   { href: "/admin/categories", label: "Categories", icon: FolderTree, exact: false },
   { href: "/admin/ads", label: "Ad Slots", icon: Megaphone, exact: false },
   { href: "/admin/subscribers", label: "Subscribers", icon: Mail, exact: false },

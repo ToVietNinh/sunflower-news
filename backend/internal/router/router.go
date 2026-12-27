@@ -1,6 +1,7 @@
 package router
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/jmoiron/sqlx"
 
+	"sunflower-news/backend/internal/analytics"
 	"sunflower-news/backend/internal/auth"
 	"sunflower-news/backend/internal/bench"
 	"sunflower-news/backend/internal/cache"
@@ -55,6 +57,17 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 	}
 	authH.ConfigureAccountEmail(sender, cfg.FrontendURL)
 	adminH := handler.NewAdminHandler(repo, memCache, cfg.UploadDir, cfg.PublicURL, evaluator)
+
+	traffic, trafficErr := analytics.New(cfg.GAPropertyID, cfg.GACredentials, cfg.SiteURL)
+	if trafficErr != nil {
+		slog.Error("Google Analytics reporting is disabled", "error", trafficErr)
+	}
+	reportLocation, err := time.LoadLocation(cfg.AnalyticsTimezone)
+	if err != nil {
+		slog.Error("unknown ANALYTICS_TIMEZONE, using UTC", "error", err)
+		reportLocation = time.UTC
+	}
+	performanceH := handler.NewPerformanceHandler(repo, traffic, trafficErr, reportLocation)
 
 	// Health check
 	r.Get("/health", pubH.Health)
@@ -145,6 +158,8 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 				r.Put("/pages/{slug}", adminH.UpsertStaticPage)
 
 				r.Get("/contacts", adminH.ListContacts)
+
+				r.Get("/performance", performanceH.GetReport)
 			})
 
 			// Admin only team management
@@ -155,6 +170,7 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 				r.Put("/users/{id}", adminH.UpdateUser)
 				r.Patch("/users/{id}/role", adminH.UpdateUserRole)
 				r.Delete("/users/{id}", adminH.DeleteUser)
+				r.Put("/performance/targets", performanceH.SaveTargets)
 			})
 		})
 	})

@@ -19,6 +19,7 @@ import (
 	"sunflower-news/backend/internal/config"
 	"sunflower-news/backend/internal/database"
 	"sunflower-news/backend/internal/domain"
+	"sunflower-news/backend/internal/performance"
 	"sunflower-news/backend/internal/repository"
 	"sunflower-news/backend/internal/router"
 )
@@ -326,6 +327,68 @@ func TestNewsroomWithMySQL(t *testing.T) {
 					t.Fatalf("search returned %d articles, want %d", len(found.Data), tc.want)
 				}
 			})
+		}
+	})
+
+	t.Run("team performance and targets", func(t *testing.T) {
+		_, editorToken := createUser("performance-editor", "editor")
+		reader, _ := createUser("performance-reader", "reader")
+		current := time.Now().UTC()
+		month := time.Date(current.Year(), current.Month(), 1, 0, 0, 0, 0, time.UTC)
+		previous, next := month.AddDate(0, -1, 0).Format("2006-01"), month.AddDate(0, 1, 0).Format("2006-01")
+		load := func(month string) performance.AuthorResult {
+			t.Helper()
+			var response struct {
+				Data struct {
+					Traffic struct{ Status string }
+					Authors []performance.AuthorResult
+				}
+			}
+			checkJSON(request("GET", "/admin/performance?month="+month, editorToken, "", http.StatusOK), &response)
+			if response.Data.Traffic.Status != "not_configured" {
+				t.Fatalf("traffic status = %q", response.Data.Traffic.Status)
+			}
+			for _, result := range response.Data.Authors {
+				if result.ID == author.ID {
+					return result
+				}
+			}
+			t.Fatal("author is missing from the report")
+			return performance.AuthorResult{}
+		}
+		save := func(token, month string, ids string, articles, views, want int) {
+			t.Helper()
+			request("PUT", "/admin/performance/targets", token,
+				fmt.Sprintf(`{"month":%q,"user_ids":[%s],"article_target":%d,"view_target":%d}`, month, ids, articles, views), want)
+		}
+		for _, token := range []string{authorToken, readerToken} {
+			request("GET", "/admin/performance", token, "", http.StatusForbidden)
+		}
+		for _, bad := range []string{next, "2001-01", "december"} {
+			request("GET", "/admin/performance?month="+bad, editorToken, "", http.StatusBadRequest)
+		}
+		id := fmt.Sprint(author.ID)
+		save(editorToken, previous, id, 1, 1, http.StatusForbidden)
+		save(adminToken, previous, id, -1, 1, http.StatusBadRequest)
+		save(adminToken, previous, "", 1, 1, http.StatusBadRequest)
+		save(adminToken, previous, fmt.Sprintf("%s,%d", id, reader.ID), 1, 1, http.StatusNotFound)
+		request("PUT", "/admin/performance/targets", adminToken, fmt.Sprintf(`{"month":%q,"user_ids":[%s]}`, previous, id), http.StatusBadRequest)
+		if got := load(previous); got.ArticleTarget != 0 || got.KPIStatus != performance.StatusNone {
+			t.Fatalf("rejected targets were saved: %+v", got)
+		}
+		// Targets carry forward until a later month replaces them.
+		for i := 0; i < 2; i++ {
+			save(adminToken, previous, fmt.Sprintf("%s,%d,%s", id, admin.ID, id), 5, 0, http.StatusOK)
+		}
+		if got := load(""); got.ArticleTarget != 5 || got.KPIStatus != performance.StatusAchieved || got.Views != nil {
+			t.Fatalf("target did not carry forward: %+v", got)
+		}
+		save(adminToken, month.Format("2006-01"), id, 9000, 0, http.StatusOK)
+		if got := load(previous); got.ArticleTarget != 5 {
+			t.Fatalf("a later target changed an earlier month: %+v", got)
+		}
+		if got := load(""); got.ArticleTarget != 9000 {
+			t.Fatalf("later target was ignored: %+v", got)
 		}
 	})
 

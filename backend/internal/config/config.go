@@ -30,6 +30,10 @@ type Config struct {
 	SMTPPassword        string
 	SMTPFrom            string
 	SMTPTLSMode         string
+	SiteURL             string
+	GAPropertyID        string
+	GACredentials       string
+	AnalyticsTimezone   string
 }
 
 // Load reads environment variables, loading backend/.env first and falling back to ../.env (project root).
@@ -76,6 +80,10 @@ func Load() Config {
 		SMTPPassword:        getEnv("SMTP_PASSWORD", ""),
 		SMTPFrom:            getEnv("SMTP_FROM", ""),
 		SMTPTLSMode:         strings.ToLower(getEnv("SMTP_TLS_MODE", "starttls")),
+		SiteURL:             getEnv("SITE_URL", "https://wonderbuzz365.com"),
+		GAPropertyID:        getEnv("GA_PROPERTY_ID", ""),
+		GACredentials:       getEnv("GA_CREDENTIALS_BASE64", ""),
+		AnalyticsTimezone:   getEnv("ANALYTICS_TIMEZONE", "Asia/Ho_Chi_Minh"),
 	}
 }
 

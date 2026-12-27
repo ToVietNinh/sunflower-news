@@ -22,6 +22,31 @@ trigger CI/CD
 3. Đặt `GA_MEASUREMENT_ID` trong `.env` cạnh file Docker Compose, hoặc trong `frontend/.env.local` nếu chạy Next.js trực tiếp. Với Compose production của WonderBuzz365, khi biến chưa được khai báo, mã mặc định là `G-7BVTYVMS2K`. Khai báo `GA_MEASUREMENT_ID=` để tắt Analytics. Frontend đọc mã lúc chạy. Sau khi triển khai phiên bản này, áp dụng thay đổi mã bằng `docker compose up -d --no-deps frontend` (production dùng `docker compose -f docker-compose.prod.yml up -d --no-deps frontend`), hoặc khởi động lại Next.js.
 4. Mở trang chủ rồi bấm vào một bài viết. Trong **Báo cáo → Thời gian thực**, kiểm tra sự kiện `page_view` cho hai trang. URL gửi đi chỉ gồm tên miền và đường dẫn. Trang quản trị, đăng nhập, đăng ký, mật khẩu và bookmark được loại khỏi thống kê.
 
+## Hiệu suất và KPI của đội ngũ
+
+Trang **Performance** trong CMS (`/admin/performance`) cho biết số bài đã xuất bản, lượt xem Google Analytics và tiến độ KPI của từng người theo tháng. `admin` và `editor` xem được, chỉ `admin` đặt chỉ tiêu. Số bài lấy từ MySQL nên luôn có. Lượt xem cần kết nối GA4 Data API:
+
+1. Trong [Google Cloud Console](https://console.cloud.google.com/), chọn hoặc tạo một project, rồi bật **Google Analytics Data API**.
+2. Vào **IAM & Admin → Service Accounts**, tạo một service account (không cần cấp vai trò nào trong project), rồi tạo khóa dạng **JSON** và tải về.
+3. Trong Google Analytics, mở **Quản trị → Quản lý quyền truy cập vào tài sản**, thêm email của service account với vai trò **Người xem**.
+4. Trong **Quản trị → Chi tiết tài sản**, sao chép **Property ID** (chỉ gồm chữ số, khác mã `G-`) và xem múi giờ báo cáo.
+5. Mã hóa khóa bằng `base64 -w0 key.json`, rồi điền vào `.env` cạnh file Docker Compose:
+
+```dotenv
+GA_PROPERTY_ID=123456789
+GA_CREDENTIALS_BASE64=
+ANALYTICS_TIMEZONE=Asia/Ho_Chi_Minh
+```
+
+6. Áp dụng bằng `docker compose up -d --no-deps backend` (production dùng `docker compose -f docker-compose.prod.yml up -d --no-deps backend`). Khóa JSON là thông tin bí mật: không commit, và xóa file tải về sau khi điền.
+
+Cách tính:
+
+- Lượt xem là `screenPageViews` của GA4 trong tháng, cộng trên mọi bài hiện thuộc về tác giả, kể cả bài cũ. Chỉ tính tên miền trong `SITE_URL`, có và không có `www`.
+- Bài được ghép theo đường dẫn hiện tại. Nếu đổi slug, lượt xem của đường dẫn cũ không còn được cộng. Bài đã xóa cũng không được tính.
+- Chỉ tiêu áp dụng từ tháng được chọn cho đến khi đặt chỉ tiêu mới ở tháng sau. Với tháng đang chạy, trạng thái so kết quả với tỷ lệ thời gian đã trôi qua.
+- Kết quả GA4 được lưu tạm 15 phút. Google có thể cần một đến hai ngày để hoàn tất số liệu gần nhất.
+
 ## Google Search Console
 
 Compose production đã có mã xác minh của WonderBuzz365 làm giá trị mặc định. Biến `GOOGLE_SITE_VERIFICATION` trong `.env` có thể ghi đè giá trị này; để biến trống để tắt thẻ xác minh. Website dùng `SITE_URL=https://wonderbuzz365.com` và cung cấp `/sitemap.xml`, `/sitemaps/1.xml` cùng `/robots.txt`. Sitemap lấy URL công khai trực tiếp từ MySQL, chia mỗi trang dữ liệu thành 5.000 URL. Các trang tài khoản và tìm kiếm được loại khỏi sitemap. Khi API lỗi, sitemap trả HTTP 503 để có thể thử lại.

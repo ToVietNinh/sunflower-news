@@ -47,6 +47,10 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_TLS_MODE: ${SMTP_TLS_MODE:-starttls}
+      SITE_URL: ${SITE_URL:-https://wonderbuzz365.com}
+      GA_PROPERTY_ID: ${GA_PROPERTY_ID:-}
+      GA_CREDENTIALS_BASE64: ${GA_CREDENTIALS_BASE64:-}
+      ANALYTICS_TIMEZONE: ${ANALYTICS_TIMEZONE:-Asia/Ho_Chi_Minh}
       BENCH_API_URL: ${BENCH_API_URL:-http://host.docker.internal:11434/v1/chat/completions}
       BENCH_API_KEY: ${BENCH_API_KEY:-ollama}
       BENCH_MODEL: ${BENCH_MODEL:-qwen3:4b}
