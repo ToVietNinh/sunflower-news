@@ -1,9 +1,9 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ChevronDown, CircleDashed, Clock, TrendingUp, XCircle } from "lucide-react";
-import type { AuthorPerformance, KpiStatus } from "./types";
+import { AuthorDetails } from "./AuthorDetails";
+import type { AuthorPerformance, KpiStatus, PerformanceReport } from "./types";
 import { formatDuration, formatNumber } from "./types";
 
 const STATUS: Record<KpiStatus, { label: string; icon: typeof Clock; className: string }> = {
@@ -41,8 +41,9 @@ function Progress({ value, target, label }: { value: number | null; target: numb
   );
 }
 
-export function KpiTable({ authors, onEdit }: {
+export function KpiTable({ authors, traffic, onEdit }: {
   authors: AuthorPerformance[];
+  traffic: PerformanceReport["traffic"];
   onEdit?: (author: AuthorPerformance) => void;
 }) {
   const [openId, setOpenId] = useState<number | null>(null);
@@ -122,29 +123,7 @@ export function KpiTable({ authors, onEdit }: {
                 {open && (
                   <tr className="bg-[#fafafa]">
                     <td colSpan={7} className="px-5 py-5">
-                      <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-                        <dl className="grid h-fit grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-xs tabular-nums">
-                          <dt className="text-[#666666]">Published, all time</dt><dd className="text-right font-bold">{formatNumber(author.total_published)}</dd>
-                          <dt className="text-[#666666]">Scheduled now</dt><dd className="text-right font-bold">{formatNumber(author.scheduled)}</dd>
-                          <dt className="text-[#666666]">Drafts now</dt><dd className="text-right font-bold">{formatNumber(author.drafts)}</dd>
-                          <dt className="text-[#666666]">Views from this month’s articles</dt><dd className="text-right font-bold">{formatNumber(author.new_article_views)}</dd>
-                        </dl>
-                        <div>
-                          <h3 className="text-xs font-bold text-black">Most-viewed articles this month</h3>
-                          {author.top_articles.length === 0 ? (
-                            <p className="mt-2 text-xs text-[#666666]">{author.views === null ? "Traffic data is not available." : "No recorded views this month."}</p>
-                          ) : (
-                            <ol className="mt-2 divide-y divide-[#eaeaea] text-xs">
-                              {author.top_articles.map((article) => (
-                                <li key={article.id} className="flex justify-between gap-4 py-2">
-                                  <Link href={`/admin/posts/${article.id}`} className="min-w-0 truncate hover:text-[#504bdc] hover:underline">{article.title}</Link>
-                                  <span className="shrink-0 tabular-nums">{formatNumber(article.views)}</span>
-                                </li>
-                              ))}
-                            </ol>
-                          )}
-                        </div>
-                      </div>
+                      <AuthorDetails author={author} traffic={traffic} />
                     </td>
                   </tr>
                 )}

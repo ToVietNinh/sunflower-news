@@ -44,8 +44,8 @@ func TestBuild(t *testing.T) {
 	if h := writer.History; len(h) != 6 || h[0].Month != "2026-07" || h[3].Articles != 1 || *h[4].Views != 50 || h[4].Articles != 0 || *h[5].Views != 100 {
 		t.Errorf("unexpected history: %+v", h)
 	}
-	if len(writer.TopArticles) != 2 || writer.TopArticles[0].Slug != "older" {
-		t.Errorf("unexpected top articles: %+v", writer.TopArticles)
+	if v := writer.ViewedArticles; len(v) != 2 || v[0].Slug != "older" || v[0].New || !v[1].New {
+		t.Errorf("unexpected viewed articles: %+v", v)
 	}
 	if writer.KPIStatus != StatusOnTrack || results[1].KPIStatus != StatusNone {
 		t.Errorf("statuses = %s, %s", writer.KPIStatus, results[1].KPIStatus)

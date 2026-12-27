@@ -36,6 +36,11 @@ type trafficStatus struct {
 	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
 	Incomplete bool       `json:"incomplete"`
 	TimeZone   string     `json:"time_zone,omitempty"`
+	// These let the CMS link to the matching report in Google Analytics.
+	PropertyID string   `json:"property_id,omitempty"`
+	Hosts      []string `json:"hosts,omitempty"`
+	StartDate  string   `json:"start_date,omitempty"`
+	EndDate    string   `json:"end_date,omitempty"`
 }
 
 func (h *PerformanceHandler) parseMonth(value string, now time.Time) (time.Time, bool) {
@@ -102,7 +107,11 @@ func (h *PerformanceHandler) loadTraffic(r *http.Request, month, now time.Time) 
 		}
 		return nil, trafficStatus{Status: "error", Message: message}
 	}
-	return report, trafficStatus{Status: "connected", UpdatedAt: &report.FetchedAt, Incomplete: report.Incomplete, TimeZone: report.TimeZone}
+	return report, trafficStatus{
+		Status: "connected", UpdatedAt: &report.FetchedAt, Incomplete: report.Incomplete, TimeZone: report.TimeZone,
+		PropertyID: h.traffic.PropertyID(), Hosts: h.traffic.Hosts(),
+		StartDate: month.Format(time.DateOnly), EndDate: end.Format(time.DateOnly),
+	}
 }
 
 func (h *PerformanceHandler) SaveTargets(w http.ResponseWriter, r *http.Request) {

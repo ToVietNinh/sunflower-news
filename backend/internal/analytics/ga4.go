@@ -111,6 +111,12 @@ func New(propertyID, credentials, siteURL string) (*Client, error) {
 	return client, nil
 }
 
+// PropertyID and Hosts describe what the figures cover, so the same report can be
+// opened in Google Analytics.
+func (c *Client) PropertyID() string { return c.propertyID }
+
+func (c *Client) Hosts() []string { return c.hosts }
+
 // MonthlyPages returns traffic per page and month for an inclusive date range.
 func (c *Client) MonthlyPages(ctx context.Context, from, to time.Time) (*Report, error) {
 	// Holding the lock while fetching lets simultaneous visitors share one API call.

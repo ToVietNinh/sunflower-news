@@ -25,7 +25,8 @@ export interface AuthorPerformance {
   view_target: number;
   kpi_status: KpiStatus;
   history: MonthResult[];
-  top_articles: { id: number; title: string; slug: string; views: number }[];
+  /** Every article behind `views`, most viewed first. */
+  viewed_articles: { id: number; title: string; slug: string; views: number; new: boolean }[];
 }
 
 export interface PerformanceReport {
@@ -40,6 +41,10 @@ export interface PerformanceReport {
     updated_at?: string;
     incomplete: boolean;
     time_zone?: string;
+    property_id?: string;
+    hosts?: string[];
+    start_date?: string;
+    end_date?: string;
   };
   authors: AuthorPerformance[];
 }

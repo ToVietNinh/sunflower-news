@@ -189,7 +189,7 @@ export default function AdminPerformancePage() {
           {isAdmin && editing && (
             <TargetForm key={editing.author?.id ?? "team"} author={editing.author} members={members} month={report.month} onSave={saveTargets} onClose={() => setEditing(undefined)} />
           )}
-          <KpiTable authors={authors} onEdit={isAdmin ? (author) => setEditing({ author }) : undefined} />
+          <KpiTable authors={authors} traffic={traffic} onEdit={isAdmin ? (author) => setEditing({ author }) : undefined} />
         </section>
 
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

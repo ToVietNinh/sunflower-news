@@ -12,7 +12,6 @@ import (
 const (
 	MonthLayout   = "2006-01"
 	HistoryMonths = 6
-	topArticles   = 5
 )
 
 const (
@@ -61,27 +60,30 @@ type ArticleResult struct {
 	Title string `json:"title"`
 	Slug  string `json:"slug"`
 	Views int64  `json:"views"`
+	// New marks an article published in the selected month.
+	New bool `json:"new"`
 }
 
 type AuthorResult struct {
-	ID                uint64          `json:"id"`
-	Name              string          `json:"name"`
-	Slug              string          `json:"slug"`
-	AvatarURL         string          `json:"avatar_url"`
-	Role              string          `json:"role"`
-	SystemRole        string          `json:"system_role"`
-	Articles          int64           `json:"articles"`
-	Views             *int64          `json:"views"`
-	NewArticleViews   *int64          `json:"new_article_views"`
-	EngagementSeconds *float64        `json:"engagement_seconds_per_view"`
-	TotalPublished    int64           `json:"total_published"`
-	Drafts            int64           `json:"drafts"`
-	Scheduled         int64           `json:"scheduled"`
-	ArticleTarget     int64           `json:"article_target"`
-	ViewTarget        int64           `json:"view_target"`
-	KPIStatus         string          `json:"kpi_status"`
-	History           []MonthResult   `json:"history"`
-	TopArticles       []ArticleResult `json:"top_articles"`
+	ID                uint64        `json:"id"`
+	Name              string        `json:"name"`
+	Slug              string        `json:"slug"`
+	AvatarURL         string        `json:"avatar_url"`
+	Role              string        `json:"role"`
+	SystemRole        string        `json:"system_role"`
+	Articles          int64         `json:"articles"`
+	Views             *int64        `json:"views"`
+	NewArticleViews   *int64        `json:"new_article_views"`
+	EngagementSeconds *float64      `json:"engagement_seconds_per_view"`
+	TotalPublished    int64         `json:"total_published"`
+	Drafts            int64         `json:"drafts"`
+	Scheduled         int64         `json:"scheduled"`
+	ArticleTarget     int64         `json:"article_target"`
+	ViewTarget        int64         `json:"view_target"`
+	KPIStatus         string        `json:"kpi_status"`
+	History           []MonthResult `json:"history"`
+	// ViewedArticles lists every article behind Views, most viewed first.
+	ViewedArticles []ArticleResult `json:"viewed_articles"`
 }
 
 // Months lists the history window, oldest first, ending with the selected month.
@@ -125,7 +127,7 @@ func Build(month, now time.Time, members []Member, posts []Post, targets []Targe
 			ID: member.ID, Name: member.Name, Slug: member.Slug, AvatarURL: member.AvatarURL,
 			Role: member.Role, SystemRole: member.SystemRole,
 			ArticleTarget: target.Articles, ViewTarget: target.Views,
-			History: make([]MonthResult, len(months)), TopArticles: []ArticleResult{},
+			History: make([]MonthResult, len(months)), ViewedArticles: []ArticleResult{},
 		}
 		views := make([]int64, len(months))
 		var newViews int64
@@ -155,10 +157,11 @@ func Build(month, now time.Time, members []Member, posts []Post, targets []Targe
 			}
 			if current := traffic.Months[selected]["/"+post.Slug]; current.Views > 0 {
 				engagement += current.EngagementSeconds
-				if publishedMonth == selected {
+				isNew := publishedMonth == selected
+				if isNew {
 					newViews += current.Views
 				}
-				result.TopArticles = append(result.TopArticles, ArticleResult{post.ID, post.Title, post.Slug, current.Views})
+				result.ViewedArticles = append(result.ViewedArticles, ArticleResult{post.ID, post.Title, post.Slug, current.Views, isNew})
 			}
 		}
 		last := len(months) - 1
@@ -174,12 +177,9 @@ func Build(month, now time.Time, members []Member, posts []Post, targets []Targe
 				result.EngagementSeconds = &perView
 			}
 		}
-		sort.SliceStable(result.TopArticles, func(i, j int) bool {
-			return result.TopArticles[i].Views > result.TopArticles[j].Views
+		sort.SliceStable(result.ViewedArticles, func(i, j int) bool {
+			return result.ViewedArticles[i].Views > result.ViewedArticles[j].Views
 		})
-		if len(result.TopArticles) > topArticles {
-			result.TopArticles = result.TopArticles[:topArticles]
-		}
 		result.KPIStatus = kpiStatus(result, elapsed)
 
 		// Former staff and suspended accounts matter only for months they contributed to.
