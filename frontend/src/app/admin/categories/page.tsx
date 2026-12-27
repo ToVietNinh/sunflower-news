@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Plus, Save, Trash2, X } from "lucide-react";
 import type { Category } from "@/types/news";
 import { useAdminStore } from "@/components/admin/AdminStoreProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
 
 function slugify(s: string) {
   return s
@@ -14,7 +15,9 @@ function slugify(s: string) {
 }
 
 export default function AdminCategoriesPage() {
-  const { categories, posts, saveCategory, deleteCategory } = useAdminStore();
+  const { categories, saveCategory, deleteCategory } = useAdminStore();
+  const { user } = useAuth();
+  const canDelete = user?.system_role !== "author";
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState("");
@@ -192,7 +195,6 @@ export default function AdminCategoriesPage() {
                 {[...categories]
                   .sort((a, b) => a.sort_order - b.sort_order)
                   .map((cat) => {
-                    const liveCount = posts.filter((p) => p.category.id === cat.id).length;
                     return (
                       <tr key={cat.id} className="hover:bg-[#fafafa]">
                         <td className="px-5 py-3.5 font-mono text-xs text-[#777777]">
@@ -219,7 +221,7 @@ export default function AdminCategoriesPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3.5 text-right font-ui text-xs font-bold text-black">
-                          {liveCount}
+                          {cat.post_count}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3.5 text-right">
                           <div className="inline-flex items-center gap-3">
@@ -230,14 +232,16 @@ export default function AdminCategoriesPage() {
                             >
                               Edit
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteCategory(cat.id)}
-                              title="Delete category"
-                              className="cursor-pointer text-[#888888] hover:text-red-600"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteCategory(cat.id)}
+                                title="Delete category"
+                                className="cursor-pointer text-[#888888] hover:text-red-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

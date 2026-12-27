@@ -33,7 +33,7 @@ function topThree(authors: AuthorPerformance[]): CompareSlots {
 export default function AdminPerformancePage() {
   const { user } = useAuth();
   const { notify } = useAdminStore();
-  const isAdmin = user?.system_role === "admin";
+  const canSetTargets = user?.system_role === "admin" || user?.system_role === "author";
   const [month, setMonth] = useState("");
   const [revision, setRevision] = useState(0);
   const [report, setReport] = useState<PerformanceReport>();
@@ -180,16 +180,16 @@ export default function AdminPerformancePage() {
                 {inProgress ? `${Math.round(report.elapsed * 100)}% of the month has passed. “Behind” means below that pace.` : "Final result for the month."}
               </p>
             </div>
-            {isAdmin && members.length > 0 && (
+            {canSetTargets && members.length > 0 && (
               <button type="button" onClick={() => setEditing({})} className="cursor-pointer bg-black px-4 py-2.5 font-ui text-xs font-bold text-white hover:bg-[#504bdc]">
                 Set team targets
               </button>
             )}
           </div>
-          {isAdmin && editing && (
+          {canSetTargets && editing && (
             <TargetForm key={editing.author?.id ?? "team"} author={editing.author} members={members} month={report.month} onSave={saveTargets} onClose={() => setEditing(undefined)} />
           )}
-          <KpiTable authors={authors} traffic={traffic} onEdit={isAdmin ? (author) => setEditing({ author }) : undefined} />
+          <KpiTable authors={authors} traffic={traffic} onEdit={canSetTargets ? (author) => setEditing({ author }) : undefined} />
         </section>
 
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

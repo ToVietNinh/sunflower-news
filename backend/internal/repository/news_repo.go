@@ -471,7 +471,7 @@ func (r *NewsRepository) CreatePost(ctx context.Context, post *domain.Article, t
 }
 
 // UpdatePost saves an article. A non-zero ownerID limits the change to that author's own
-// article while it is not yet published.
+// article, which must stay published with its original date once it is live.
 func (r *NewsRepository) UpdatePost(ctx context.Context, actorID uint64, post *domain.Article, tagNames []string, ownerID uint64) error {
 	post.ContentHTML = util.SanitizeEditorialHTML(post.ContentHTML)
 	post.ContentPlain = util.StripHTML(post.ContentHTML)
@@ -487,8 +487,14 @@ func (r *NewsRepository) UpdatePost(ctx context.Context, actorID uint64, post *d
 	if err != nil {
 		return err
 	}
-	if ownerID != 0 && (before.AuthorID != ownerID || before.Status == "published") {
+	if ownerID != 0 && before.AuthorID != ownerID {
 		return ErrForbidden
+	}
+	if ownerID != 0 && before.Status == "published" {
+		if post.Status != "published" {
+			return ErrForbidden
+		}
+		post.PublishedAt = before.PublishedAt
 	}
 
 	_, err = tx.ExecContext(ctx, `
@@ -519,14 +525,15 @@ func (r *NewsRepository) UpdatePost(ctx context.Context, actorID uint64, post *d
 	return tx.Commit()
 }
 
-func (r *NewsRepository) DeletePost(ctx context.Context, actorID, id, draftOwner uint64) error {
+// DeletePost removes an article. A non-zero ownerID limits it to that author's own articles.
+func (r *NewsRepository) DeletePost(ctx context.Context, actorID, id, ownerID uint64) error {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	post, err := lockPost(ctx, tx, id)
-	if draftOwner != 0 && (errors.Is(err, ErrNotFound) || (err == nil && (post.AuthorID != draftOwner || post.Status != "draft"))) {
+	if ownerID != 0 && (errors.Is(err, ErrNotFound) || (err == nil && post.AuthorID != ownerID)) {
 		return ErrForbidden
 	}
 	if err != nil {
@@ -1242,7 +1249,7 @@ func (r *NewsRepository) GetTagBySlug(ctx context.Context, slug string) (*domain
 	return &t, nil
 }
 
-func (r *NewsRepository) GetAdminStats(ctx context.Context, authorID uint64) (*domain.AdminStats, error) {
+func (r *NewsRepository) GetAdminStats(ctx context.Context) (*domain.AdminStats, error) {
 	var stats domain.AdminStats
 	query := `
 		SELECT COUNT(*) AS total_posts,
@@ -1253,31 +1260,20 @@ func (r *NewsRepository) GetAdminStats(ctx context.Context, authorID uint64) (*d
 		       COALESCE(SUM(favorite_count), 0) AS total_favorites
 		FROM posts
 	`
-	var args []any
-	if authorID != 0 {
-		query += " WHERE author_id = ?"
-		args = append(args, authorID)
-	}
-	if err := r.db.GetContext(ctx, &stats, query, args...); err != nil {
+	if err := r.db.GetContext(ctx, &stats, query); err != nil {
 		return nil, err
-	}
-	categoryQuery := "SELECT category_id, COUNT(*) AS post_count FROM posts"
-	if authorID != 0 {
-		categoryQuery += " WHERE author_id = ?"
 	}
 	stats.CategoryPostCounts = []domain.CategoryPostCount{}
-	if err := r.db.SelectContext(ctx, &stats.CategoryPostCounts, categoryQuery+" GROUP BY category_id", args...); err != nil {
+	if err := r.db.SelectContext(ctx, &stats.CategoryPostCounts, "SELECT category_id, COUNT(*) AS post_count FROM posts GROUP BY category_id"); err != nil {
 		return nil, err
 	}
-	if authorID == 0 {
-		if err := r.db.GetContext(ctx, &stats, `
-			SELECT (SELECT COUNT(*) FROM newsletter_subscribers WHERE status = 'active') AS active_subscribers,
-			       (SELECT COUNT(*) FROM newsletter_subscribers) AS total_subscribers,
-			       (SELECT COUNT(*) FROM ad_slots WHERE enabled = 1) AS active_ad_slots,
-			       (SELECT COUNT(*) FROM ad_slots) AS total_ad_slots
-		`); err != nil {
-			return nil, err
-		}
+	if err := r.db.GetContext(ctx, &stats, `
+		SELECT (SELECT COUNT(*) FROM newsletter_subscribers WHERE status = 'active') AS active_subscribers,
+		       (SELECT COUNT(*) FROM newsletter_subscribers) AS total_subscribers,
+		       (SELECT COUNT(*) FROM ad_slots WHERE enabled = 1) AS active_ad_slots,
+		       (SELECT COUNT(*) FROM ad_slots) AS total_ad_slots
+	`); err != nil {
+		return nil, err
 	}
 	return &stats, nil
 }

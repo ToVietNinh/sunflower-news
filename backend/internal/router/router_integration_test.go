@@ -173,7 +173,7 @@ func TestNewsroomWithMySQL(t *testing.T) {
 	var created struct{ Data domain.Article }
 	checkJSON(draft, &created)
 	draftPath := fmt.Sprintf("/admin/posts/%d", created.Data.ID)
-	request("GET", draftPath, otherAuthorToken, "", http.StatusNotFound)
+	request("GET", draftPath, otherAuthorToken, "", http.StatusOK)
 	request("PUT", draftPath, otherAuthorToken, `{"title":"Other title"}`, http.StatusForbidden)
 	request("PUT", draftPath, authorToken, `{"title":"Updated draft"}`, http.StatusOK)
 	request("PUT", draftPath, adminToken, `{"status":"scheduled","published_at":"2020-01-01T00:00:00Z"}`, http.StatusBadRequest)
@@ -184,9 +184,41 @@ func TestNewsroomWithMySQL(t *testing.T) {
 	if published, err := repo.PublishScheduledPosts(ctx); err != nil || published != 1 {
 		t.Fatalf("PublishScheduledPosts() = %d, %v", published, err)
 	}
-	request("PUT", draftPath, authorToken, `{"title":"Title after publication"}`, http.StatusForbidden)
+	request("PUT", draftPath, otherAuthorToken, `{"title":"Title after publication"}`, http.StatusForbidden)
+	request("DELETE", draftPath, otherAuthorToken, "", http.StatusForbidden)
 
-	t.Run("authors publish their own articles", func(t *testing.T) {
+	t.Run("authors share admin access except for the agreed limits", func(t *testing.T) {
+		writer, token := createUser("trusted-author", "author")
+		_, editorToken := createUser("trusted-editor", "editor")
+		member, _ := createUser("trusted-member", "reader")
+		for _, page := range []string{"stats", "posts", "post-authors", "categories", "ads", "subscribers", "pages", "contacts", "performance", "users", "audit-log"} {
+			request("GET", "/admin/"+page, readerToken, "", http.StatusForbidden)
+			request("GET", "/admin/"+page, token, "", http.StatusOK)
+			request("GET", "/admin/"+page, editorToken, "", http.StatusOK)
+		}
+
+		var section struct{ Data domain.Category }
+		checkJSON(request("POST", "/admin/categories", token, `{"name":"Author section","slug":"author-section","sort_order":9}`, http.StatusCreated), &section)
+		sectionPath := fmt.Sprintf("/admin/categories/%d", section.Data.ID)
+		request("PUT", sectionPath, token, `{"name":"Author section two","slug":"author-section","sort_order":9}`, http.StatusOK)
+		request("DELETE", sectionPath, token, "", http.StatusForbidden)
+		request("DELETE", sectionPath, editorToken, "", http.StatusOK)
+
+		memberPath := fmt.Sprintf("/admin/users/%d", member.ID)
+		request("PUT", memberPath, token, `{"name":"Renamed","system_role":"reader"}`, http.StatusForbidden)
+		request("PATCH", memberPath+"/role", token, `{"system_role":"author"}`, http.StatusForbidden)
+		request("DELETE", memberPath, token, "", http.StatusForbidden)
+		for role, want := range map[string]int{"admin": http.StatusForbidden, "editor": http.StatusForbidden, "author": http.StatusCreated, "reader": http.StatusCreated} {
+			body := fmt.Sprintf(`{"name":"Added %[1]s","email":"added-%[1]s@example.test","password":"Long-password-123","system_role":%[1]q}`, role)
+			request("POST", "/admin/users", token, body, want)
+			request("POST", "/admin/users", editorToken, body, http.StatusForbidden)
+		}
+		targets := fmt.Sprintf(`{"user_ids":[%d],"article_target":0,"view_target":0}`, writer.ID)
+		request("PUT", "/admin/performance/targets", token, targets, http.StatusOK)
+		request("PUT", "/admin/performance/targets", editorToken, targets, http.StatusForbidden)
+	})
+
+	t.Run("authors fully manage only their own articles", func(t *testing.T) {
 		writer, token := createUser("publishing-author", "author")
 		send := func(method, path, token, fields string, want int) domain.Article {
 			t.Helper()
@@ -197,43 +229,47 @@ func TestNewsroomWithMySQL(t *testing.T) {
 			}
 			return response.Data
 		}
+		stamp := func(value time.Time) string { return value.UTC().Format(time.RFC3339) }
 		justNow := func(post domain.Article) {
 			t.Helper()
 			if age := time.Since(post.PublishedAt).Abs(); post.Status != "published" || age > time.Minute {
 				t.Fatalf("article is %s, published %s ago", post.Status, age)
 			}
 		}
+		const original = "2026-01-15T08:00:00Z"
 		const backdated = `,"status":"published","published_at":"2020-01-01T00:00:00Z"`
-		for _, fields := range []string{fmt.Sprintf(`,"status":"published","author_id":%d`, author.ID), `,"status":"published","is_featured":true`, `,"status":"published","is_recommended":true`} {
-			send("POST", "/admin/posts", token, fields, http.StatusForbidden)
-		}
-		direct := send("POST", "/admin/posts", token, `,"slug":"own-direct"`+backdated, http.StatusCreated)
-		justNow(direct)
-		if direct.Author.ID != writer.ID {
-			t.Fatalf("author = %d, want %d", direct.Author.ID, writer.ID)
-		}
+		later := stamp(now.Add(48 * time.Hour))
 
-		later := now.Add(48 * time.Hour).UTC().Truncate(time.Second).Format(time.RFC3339)
+		send("POST", "/admin/posts", token, fmt.Sprintf(`,"status":"published","author_id":%d`, author.ID), http.StatusForbidden)
+		live := send("POST", "/admin/posts", token, `,"slug":"own-live","is_recommended":true`+backdated, http.StatusCreated)
+		justNow(live)
+		if live.Author.ID != writer.ID || !live.IsRecommended {
+			t.Fatalf("unexpected article: author %d, recommended %t", live.Author.ID, live.IsRecommended)
+		}
 		draft := send("POST", "/admin/posts", token, `,"slug":"own-draft"`, http.StatusCreated)
-		path := fmt.Sprintf("/admin/posts/%d", draft.ID)
-		send("PUT", path, otherAuthorToken, `,"status":"published"`, http.StatusForbidden)
-		send("PUT", path, token, `,"status":"scheduled","published_at":"2020-01-01T00:00:00Z"`, http.StatusBadRequest)
-		if got := send("PUT", path, token, fmt.Sprintf(`,"status":"scheduled","published_at":%q`, later), http.StatusOK); got.Status != "scheduled" || got.PublishedAt.UTC().Format(time.RFC3339) != later {
-			t.Fatalf("article is %s at %s", got.Status, got.PublishedAt)
-		}
-		request("DELETE", path, token, "", http.StatusForbidden)
-		if got := send("PUT", path, token, `,"status":"draft"`, http.StatusOK); got.Status != "draft" {
-			t.Fatalf("status = %s, want draft", got.Status)
-		}
-		justNow(send("PUT", path, token, backdated, http.StatusOK))
+		justNow(send("PUT", fmt.Sprintf("/admin/posts/%d", draft.ID), token, backdated, http.StatusOK))
 
-		for _, id := range []uint64{direct.ID, draft.ID} {
-			path := fmt.Sprintf("/admin/posts/%d", id)
-			for _, fields := range []string{"", `,"status":"draft"`, backdated} {
-				send("PUT", path, token, fields, http.StatusForbidden)
+		// A live article can be corrected by its author, but not moved to another date.
+		if _, err := db.Exec(`UPDATE posts SET published_at = '2026-01-15 08:00:00' WHERE id = ?`, live.ID); err != nil {
+			t.Fatal(err)
+		}
+		path := fmt.Sprintf("/admin/posts/%d", live.ID)
+		for _, fields := range []string{"", backdated, fmt.Sprintf(`,"status":"published","published_at":%q`, later)} {
+			got := send("PUT", path, token, fields+`,"content_html":"<p>Corrected</p>"`, http.StatusOK)
+			if got.Status != "published" || got.ContentHTML != "<p>Corrected</p>" || stamp(got.PublishedAt) != original {
+				t.Fatalf("article is %s at %s: %s", got.Status, got.PublishedAt, got.ContentHTML)
 			}
-			request("DELETE", path, token, "", http.StatusForbidden)
-			request("DELETE", path, adminToken, "", http.StatusOK)
+		}
+		for _, fields := range []string{`,"status":"draft"`, fmt.Sprintf(`,"status":"scheduled","published_at":%q`, later), fmt.Sprintf(`,"author_id":%d`, author.ID)} {
+			send("PUT", path, token, fields, http.StatusForbidden)
+		}
+		scheduled := send("POST", "/admin/posts", token, fmt.Sprintf(`,"slug":"own-scheduled","status":"scheduled","published_at":%q`, later), http.StatusCreated)
+		for _, id := range []uint64{live.ID, draft.ID, scheduled.ID} {
+			path := fmt.Sprintf("/admin/posts/%d", id)
+			send("PUT", path, otherAuthorToken, "", http.StatusForbidden)
+			request("DELETE", path, otherAuthorToken, "", http.StatusForbidden)
+			request("DELETE", path, token, "", http.StatusOK)
+			request("GET", path, adminToken, "", http.StatusNotFound)
 		}
 	})
 
@@ -412,9 +448,7 @@ func TestNewsroomWithMySQL(t *testing.T) {
 			request("PUT", "/admin/performance/targets", token,
 				fmt.Sprintf(`{"month":%q,"user_ids":[%s],"article_target":%d,"view_target":%d}`, month, ids, articles, views), want)
 		}
-		for _, token := range []string{authorToken, readerToken} {
-			request("GET", "/admin/performance", token, "", http.StatusForbidden)
-		}
+		request("GET", "/admin/performance", readerToken, "", http.StatusForbidden)
 		for _, bad := range []string{next, "2001-01", "december"} {
 			request("GET", "/admin/performance?month="+bad, editorToken, "", http.StatusBadRequest)
 		}
@@ -459,9 +493,7 @@ func TestNewsroomWithMySQL(t *testing.T) {
 			checkJSON(request("GET", "/admin/audit-log"+query, adminToken, "", http.StatusOK), &response)
 			return response.Data.Entries, response.Data.HasMore
 		}
-		for _, token := range []string{readerToken, authorToken, editorToken} {
-			request("GET", "/admin/audit-log", token, "", http.StatusForbidden)
-		}
+		request("GET", "/admin/audit-log", readerToken, "", http.StatusForbidden)
 		request("GET", "/admin/audit-log?before=x", adminToken, "", http.StatusBadRequest)
 		start, _ := list("")
 		// latest returns the entries added since the subtest began, oldest first.

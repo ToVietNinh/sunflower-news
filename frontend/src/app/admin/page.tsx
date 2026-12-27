@@ -19,7 +19,6 @@ import { formatPublishDate, formatViews } from "@/lib/api";
 export default function AdminDashboardPage() {
   const { posts, categories, stats, topPosts } = useAdminStore();
   const { user } = useAuth();
-  const canManage = user?.system_role !== "author";
   if (!stats) return null;
 
   const counts = new Map(stats.category_post_counts.map((row) => [row.category_id, row.post_count]));
@@ -42,7 +41,6 @@ export default function AdminDashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
-          {canManage && (
           <Link
             href="/admin/ads"
             className="inline-flex items-center gap-2 border border-[#d8d8d8] bg-white px-4 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-black transition-colors hover:border-black"
@@ -50,7 +48,6 @@ export default function AdminDashboardPage() {
             <Megaphone className="h-3.5 w-3.5 text-[#504bdc]" />
             <span>Manage Ads</span>
           </Link>
-          )}
           <Link
             href="/admin/posts/new"
             className="inline-flex items-center gap-2 bg-black px-5 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-[#504bdc]"
@@ -90,40 +87,36 @@ export default function AdminDashboardPage() {
           </p>
         </div>
 
-        {canManage && (
-          <>
-            <div className="border border-[#e5e5e5] bg-white p-5">
-              <div className="flex items-center justify-between">
-                <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
-                  Active Subscribers
-                </span>
-                <Mail className="h-4 w-4 text-[#504bdc]" />
-              </div>
-              <p className="mt-3 font-display text-3xl font-black text-black">
-                {stats.active_subscribers}
-              </p>
-              <p className="mt-1.5 font-ui text-xs text-[#666666]">
-                Out of {stats.total_subscribers} total contacts
-              </p>
-            </div>
+        <div className="border border-[#e5e5e5] bg-white p-5">
+          <div className="flex items-center justify-between">
+            <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
+              Active Subscribers
+            </span>
+            <Mail className="h-4 w-4 text-[#504bdc]" />
+          </div>
+          <p className="mt-3 font-display text-3xl font-black text-black">
+            {stats.active_subscribers}
+          </p>
+          <p className="mt-1.5 font-ui text-xs text-[#666666]">
+            Out of {stats.total_subscribers} total contacts
+          </p>
+        </div>
 
-            <div className="border border-[#e5e5e5] bg-white p-5">
-              <div className="flex items-center justify-between">
-                <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
-                  Active Ad Slots
-                </span>
-                <Megaphone className="h-4 w-4 text-[#e4a41e]" />
-              </div>
-              <p className="mt-3 font-display text-3xl font-black text-black">
-                {stats.active_ad_slots}
-                <span className="text-base font-semibold text-[#999999]">/{stats.total_ad_slots}</span>
-              </p>
-              <p className="mt-1.5 font-ui text-xs text-[#666666]">
-                Across Homepage, Article &amp; Category
-              </p>
-            </div>
-          </>
-        )}
+        <div className="border border-[#e5e5e5] bg-white p-5">
+          <div className="flex items-center justify-between">
+            <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
+              Active Ad Slots
+            </span>
+            <Megaphone className="h-4 w-4 text-[#e4a41e]" />
+          </div>
+          <p className="mt-3 font-display text-3xl font-black text-black">
+            {stats.active_ad_slots}
+            <span className="text-base font-semibold text-[#999999]">/{stats.total_ad_slots}</span>
+          </p>
+          <p className="mt-1.5 font-ui text-xs text-[#666666]">
+            Across Homepage, Article &amp; Category
+          </p>
+        </div>
       </div>
 
       {/* Main Two-Column Grid */}
@@ -190,12 +183,14 @@ export default function AdminDashboardPage() {
                       {formatViews(post.view_count)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right">
-                      <Link
-                        href={`/admin/posts/${post.id}`}
-                        className="font-ui text-xs font-bold text-black underline underline-offset-4 hover:text-[#504bdc]"
-                      >
-                        Edit
-                      </Link>
+                      {(user?.system_role !== "author" || post.author.id === user.id) && (
+                        <Link
+                          href={`/admin/posts/${post.id}`}
+                          className="font-ui text-xs font-bold text-black underline underline-offset-4 hover:text-[#504bdc]"
+                        >
+                          Edit
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -239,14 +234,12 @@ export default function AdminDashboardPage() {
               <h2 className="font-display text-base font-black text-black">
                 Stories by Section
               </h2>
-              {canManage && (
-                <Link
-                  href="/admin/categories"
-                  className="font-ui text-xs font-bold text-[#504bdc] hover:text-black"
-                >
-                  Edit
-                </Link>
-              )}
+              <Link
+                href="/admin/categories"
+                className="font-ui text-xs font-bold text-[#504bdc] hover:text-black"
+              >
+                Edit
+              </Link>
             </div>
             <div className="space-y-3.5">
               {categoryBreakdown.map((cat) => (

@@ -30,7 +30,7 @@ Nếu bật **Quảng cáo tự động** trong AdSense, thêm `/admin`, `/accou
 
 ## Hiệu suất và KPI của đội ngũ
 
-Trang **Performance** trong CMS (`/admin/performance`) cho biết số bài đã xuất bản, lượt xem Google Analytics và tiến độ KPI của từng người theo tháng. `admin` và `editor` xem được, chỉ `admin` đặt chỉ tiêu. Số bài lấy từ MySQL nên luôn có. Lượt xem cần kết nối GA4 Data API:
+Trang **Performance** trong CMS (`/admin/performance`) cho biết số bài đã xuất bản, lượt xem Google Analytics và tiến độ KPI của từng người theo tháng. Mọi thành viên tòa soạn xem được, `admin` và `author` đặt chỉ tiêu. Số bài lấy từ MySQL nên luôn có. Lượt xem cần kết nối GA4 Data API:
 
 1. Trong [Google Cloud Console](https://console.cloud.google.com/), chọn hoặc tạo một project, rồi bật **Google Analytics Data API**.
 2. Vào **IAM & Admin → Service Accounts**, tạo một service account (không cần cấp vai trò nào trong project), rồi tạo khóa dạng **JSON** và tải về.
@@ -55,8 +55,8 @@ Cách tính:
 
 ## Phân quyền và nhật ký thay đổi
 
-- `author` viết, đăng ngay hoặc hẹn giờ bài của chính mình. Giờ đăng ngay do máy chủ ghi. Khi bài đã đăng, chỉ `editor` hoặc `admin` được sửa, gỡ hoặc xóa. Chỉ `admin` đổi vai trò và chỉ tiêu KPI.
-- **Team & Roles → Change history** (chỉ `admin`) ghi lại ai đã đổi vai trò, tài khoản, chỉ tiêu KPI, tác giả, ngày đăng, và ai đã gỡ hoặc xóa bài đã xuất bản. Nhật ký được lưu cùng lúc với thay đổi và không sửa được trong CMS.
+- `author` tự đăng, hẹn giờ, sửa và xóa bài của mình. Khi `author` đăng bài, máy chủ ghi giờ hiện tại. Bài đã đăng giữ nguyên ngày đăng, và `author` không chuyển về nháp được. Xóa bài đã đăng và đổi chỉ tiêu KPI được ghi vào Change history.
+- **Team & Roles → Change history** ghi lại ai đã đổi vai trò, tài khoản, chỉ tiêu KPI, tác giả, ngày đăng, và ai đã gỡ hoặc xóa bài đã xuất bản. Nhật ký được lưu cùng lúc với thay đổi và không sửa được trong CMS.
 
 ## Google Search Console
 
@@ -95,7 +95,7 @@ Máy chủ Gmail hỗ trợ STARTTLS ở cổng 587. [Tài liệu SMTP Gmail](ht
 - Người dùng đã đăng nhập có thể đổi mật khẩu tại **Change Password** trong menu tài khoản hoặc CMS (`/account/password`). Cần nhập mật khẩu hiện tại; sau khi đổi thành công, tất cả phiên cũ bị vô hiệu hóa và người dùng đăng nhập lại bằng mật khẩu mới.
 - **Forgot password?** trên trang đăng nhập và CMS dẫn đến `/forgot-password`. Email chứa liên kết dùng một lần, hết hạn sau 30 phút; đặt lại mật khẩu vô hiệu hóa các phiên đăng nhập cũ và các liên kết trước đó. API chỉ lưu bản băm token, không trả token cho trình duyệt yêu cầu gửi email và không tiết lộ email có tài khoản hay không.
 - Để gửi email khôi phục, cấu hình `FRONTEND_URL` là URL công khai của website (HTTPS khi triển khai), `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD` và `SMTP_TLS_MODE` trong `.env`. Dùng `starttls` cho cổng 587 hoặc `tls` cho cổng 465 theo nhà cung cấp. Chế độ `none` chỉ dùng với bộ bắt email ở môi trường development. Thiếu cấu hình sẽ báo email tạm thời không khả dụng. SMTP gửi nền, giới hạn 8 kết nối đồng thời; lỗi gửi ghi vào log và hủy token tương ứng để có thể yêu cầu lại sau một phút. Có giới hạn theo IP và email; thời gian chờ gửi lại một phút cũng được kiểm tra trong MySQL qua các lần khởi động API.
-- `author` viết, lên lịch và xuất bản bài của mình. `editor` và `admin` quản lý mọi bài, kể cả bài đã xuất bản. Chỉ `admin` quản lý tài khoản. Khi thêm thành viên, nhập mật khẩu riêng cho tài khoản đó.
+- `author` có quyền như `admin`, trừ các việc sau: sửa hoặc xóa bài của người khác, đổi ngày hoặc gỡ bài đã đăng về nháp, đứng tên bài cho người khác, xóa category, sửa, đổi vai trò hoặc xóa thành viên. Khi thêm thành viên, `author` chỉ tạo được tài khoản `author` hoặc `reader`. `editor` quản lý mọi bài, category, quảng cáo, trang tĩnh và email đăng ký, nhưng chỉ xem Team & Roles và không đặt chỉ tiêu KPI. Chỉ `admin` đổi vai trò hoặc xóa tài khoản. Khi thêm thành viên, nhập mật khẩu riêng cho tài khoản đó.
 - Người đọc có thể nhập bookmark lưu trong trình duyệt từ trang **Favorite Articles**. Bookmark của tài khoản đang đăng nhập được lưu trên máy chủ.
 - Khi bật `AUTO_MIGRATE`, API áp dụng các file SQL theo thứ tự tên trong `backend/internal/database/migrations` và ghi phiên bản vào `schema_migrations`. Thêm file mới khi đổi schema. Viết migration có thể chạy lại sau lỗi vì MySQL tự commit các lệnh DDL.
 - Có thể chạy kiểm thử MySQL bằng cách đặt `SUNFLOWER_TEST_DB_DSN` trỏ đến một database trống tên `sunflower_refactor_test` với các tùy chọn `parseTime=true&multiStatements=true`, rồi chạy `go test -race ./...` trong `backend/`.

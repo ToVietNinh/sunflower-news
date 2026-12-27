@@ -145,28 +145,27 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
 
     setLoading(true);
     try {
-      const canManage = user.system_role !== "author";
       const [posts, topPosts, stats, categories, adSlots, subscribers, pages, users, postAuthors] = await Promise.all([
         clientApiFetch<AdminPost[]>("/api/v1/admin/posts?limit=10"),
         clientApiFetch<AdminPost[]>("/api/v1/admin/posts?status=published&sort=views&limit=5"),
         clientApiFetch<AdminStats>("/api/v1/admin/stats"),
         clientApiFetch<Category[]>("/api/v1/categories"),
-        canManage ? clientApiFetch<AdminAdSlot[]>("/api/v1/admin/ads") : null,
-        canManage ? clientApiFetch<AdminSubscriber[]>("/api/v1/admin/subscribers") : null,
-        canManage ? clientApiFetch<StaticPage[]>("/api/v1/admin/pages") : null,
-        user.system_role === "admin" ? clientApiFetch<AdminUser[]>("/api/v1/admin/users") : null,
-        canManage ? clientApiFetch<Author[]>("/api/v1/admin/post-authors") : null,
+        clientApiFetch<AdminAdSlot[]>("/api/v1/admin/ads"),
+        clientApiFetch<AdminSubscriber[]>("/api/v1/admin/subscribers"),
+        clientApiFetch<StaticPage[]>("/api/v1/admin/pages"),
+        clientApiFetch<AdminUser[]>("/api/v1/admin/users"),
+        clientApiFetch<Author[]>("/api/v1/admin/post-authors"),
       ]);
       setState({
         posts: posts.data,
         topPosts: topPosts.data,
         stats: stats.data,
         categories: categories.data,
-        adSlots: adSlots?.data ?? [],
-        subscribers: subscribers?.data ?? [],
-        pages: pages?.data ?? [],
-        users: users?.data ?? [],
-        postAuthors: postAuthors?.data ?? [user],
+        adSlots: adSlots.data,
+        subscribers: subscribers.data,
+        pages: pages.data,
+        users: users.data,
+        postAuthors: postAuthors.data,
       });
       setApiConnected(true);
     } catch (err) {
@@ -429,7 +428,7 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
 
   const saveUser = useCallback(
     async (input: Omit<AdminUser, "id"> & { password: string }): Promise<boolean> => {
-      if (user?.system_role !== "admin") return false;
+      if (user?.system_role !== "admin" && user?.system_role !== "author") return false;
       try {
         const { data: saved } = await clientApiFetch<AdminUser>("/api/v1/admin/users", {
           method: "POST",

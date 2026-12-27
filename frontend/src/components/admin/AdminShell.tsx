@@ -167,14 +167,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const isActive = (href: string, exact: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
-  const navItems = NAV_ITEMS.filter(({ href }) => {
-    if (href === "/admin" || href === "/admin/posts") return true;
-    if (href === "/admin/users") return user.system_role === "admin";
-    return user.system_role !== "author";
-  });
-  const hasPageAccess = navItems.some(({ href, exact }) =>
-    exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
-  );
+  const viewOnly = isActive("/admin/users", false) && user.system_role === "editor";
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-black text-white">
@@ -207,7 +200,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className="flex-1 space-y-1 px-3 py-2">
-        {navItems.map((item) => {
+        {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href, item.exact);
           return (
@@ -345,9 +338,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          {!hasPageAccess ? (
-            <p role="alert" className="text-sm text-red-700">Your role does not have access to this section.</p>
-          ) : !hydrated ? (
+          {viewOnly && (
+            <p className="mb-6 border border-[#e5e5e5] bg-white px-4 py-3 font-ui text-sm text-[#666666]">
+              <strong className="text-black">View only.</strong> Your role can read this page but not change it.
+            </p>
+          )}
+          {!hydrated ? (
             <p role="status" className="text-sm">Loading newsroom data…</p>
           ) : !dataReady ? (
             <div role="alert" className="space-y-3 text-sm">

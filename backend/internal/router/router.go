@@ -135,43 +135,43 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 			r.Delete("/posts/{id}", adminH.DeletePost)
 
 			r.Post("/media/upload", adminH.UploadMedia)
-			r.With(auth.RequireRoles("admin", "editor")).Get("/post-authors", adminH.ListPostAuthors)
+			r.Get("/post-authors", adminH.ListPostAuthors)
 
-			// Editor & Admin only routes
+			r.Get("/categories", adminH.ListCategories)
+			r.Post("/categories", adminH.CreateCategory)
+			r.Put("/categories/{id}", adminH.UpdateCategory)
+			r.With(auth.RequireRoles("admin", "editor")).Delete("/categories/{id}", adminH.DeleteCategory)
+
+			r.Get("/ads", adminH.ListAdSlots)
+			r.Put("/ads/{slotId}", adminH.UpdateAdSlot)
+
+			r.Get("/subscribers", adminH.ListSubscribers)
+			r.Post("/subscribers", adminH.AddSubscriber)
+			r.Patch("/subscribers/{id}/toggle", adminH.ToggleSubscriber)
+			r.Delete("/subscribers/{id}", adminH.DeleteSubscriber)
+
+			r.Get("/pages", adminH.ListStaticPages)
+			r.Put("/pages/{slug}", adminH.UpsertStaticPage)
+
+			r.Get("/contacts", adminH.ListContacts)
+
+			r.Get("/performance", performanceH.GetReport)
+			r.Get("/users", adminH.ListUsers)
+			r.Get("/audit-log", adminH.ListAuditLog)
+
+			// Authors share these with admins, though CreateUser limits the roles they can give.
 			r.Group(func(r chi.Router) {
-				r.Use(auth.RequireRoles("admin", "editor"))
-
-				r.Get("/categories", adminH.ListCategories)
-				r.Post("/categories", adminH.CreateCategory)
-				r.Put("/categories/{id}", adminH.UpdateCategory)
-				r.Delete("/categories/{id}", adminH.DeleteCategory)
-
-				r.Get("/ads", adminH.ListAdSlots)
-				r.Put("/ads/{slotId}", adminH.UpdateAdSlot)
-
-				r.Get("/subscribers", adminH.ListSubscribers)
-				r.Post("/subscribers", adminH.AddSubscriber)
-				r.Patch("/subscribers/{id}/toggle", adminH.ToggleSubscriber)
-				r.Delete("/subscribers/{id}", adminH.DeleteSubscriber)
-
-				r.Get("/pages", adminH.ListStaticPages)
-				r.Put("/pages/{slug}", adminH.UpsertStaticPage)
-
-				r.Get("/contacts", adminH.ListContacts)
-
-				r.Get("/performance", performanceH.GetReport)
+				r.Use(auth.RequireRoles("admin", "author"))
+				r.Post("/users", adminH.CreateUser)
+				r.Put("/performance/targets", performanceH.SaveTargets)
 			})
 
-			// Admin only team management
+			// Only admins change or remove existing accounts.
 			r.Group(func(r chi.Router) {
 				r.Use(auth.RequireRoles("admin"))
-				r.Get("/users", adminH.ListUsers)
-				r.Get("/audit-log", adminH.ListAuditLog)
-				r.Post("/users", adminH.CreateUser)
 				r.Put("/users/{id}", adminH.UpdateUser)
 				r.Patch("/users/{id}/role", adminH.UpdateUserRole)
 				r.Delete("/users/{id}", adminH.DeleteUser)
-				r.Put("/performance/targets", performanceH.SaveTargets)
 			})
 		})
 	})

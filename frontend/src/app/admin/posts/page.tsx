@@ -20,6 +20,7 @@ export default function AdminPostsPage() {
   const { categories, stats, updatePostQuick, deletePost } = useAdminStore();
   const { user } = useAuth();
   const isAuthor = user?.system_role === "author";
+  const canEdit = (post: AdminPost) => !isAuthor || post.author.id === user.id;
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | PostStatus>("all");
   const [catFilter, setCatFilter] = useState("all");
@@ -72,7 +73,7 @@ export default function AdminPostsPage() {
   }
 
   async function removePost(post: AdminPost) {
-    if (!window.confirm(`Delete “${post.title}”?`)) return;
+    if (!window.confirm(`Delete “${post.title}”? This cannot be undone.`)) return;
     setSavingPost(post.id);
     try {
       if (await deletePost(post.id)) setRevision((previous) => previous + 1);
@@ -207,13 +208,10 @@ export default function AdminPostsPage() {
                     <td className="whitespace-nowrap px-4 py-3.5">
                       <select
                         value={post.status}
-                        disabled={savingPost !== null || (isAuthor && post.status === "published")}
-                        onChange={(e) => {
-                          const status = e.target.value as PostStatus;
-                          if (isAuthor && status === "published" &&
-                            !window.confirm(`Publish “${post.title}” now? After that, only an editor or administrator can change it.`)) return;
-                          void quickUpdate(post, { status });
-                        }}
+                        disabled={savingPost !== null || !canEdit(post) || (isAuthor && post.status === "published")}
+                        onChange={(e) =>
+                          void quickUpdate(post, { status: e.target.value as PostStatus })
+                        }
                         className="cursor-pointer border border-[#dddddd] bg-white px-2 py-1 font-ui text-xs font-bold uppercase outline-none focus:border-[#504bdc]"
                       >
                         <option value="published">Published</option>
@@ -227,7 +225,7 @@ export default function AdminPostsPage() {
                         <button
                           type="button"
                           title="Toggle Hero Featured"
-                          disabled={isAuthor || savingPost !== null}
+                          disabled={!canEdit(post) || savingPost !== null}
                           onClick={() =>
                             void quickUpdate(post, { is_featured: !post.is_featured })
                           }
@@ -242,7 +240,7 @@ export default function AdminPostsPage() {
                         <button
                           type="button"
                           title="Toggle Recommended Tab"
-                          disabled={isAuthor || savingPost !== null}
+                          disabled={!canEdit(post) || savingPost !== null}
                           onClick={() =>
                             void quickUpdate(post, {
                               is_recommended: !post.is_recommended,
@@ -265,12 +263,14 @@ export default function AdminPostsPage() {
 
                     <td className="whitespace-nowrap px-5 py-3.5 text-right">
                       <div className="inline-flex items-center gap-3">
-                        <Link
-                          href={`/admin/posts/${post.id}`}
-                          className="font-ui text-xs font-bold text-black underline underline-offset-4 hover:text-[#504bdc]"
-                        >
-                          Edit
-                        </Link>
+                        {canEdit(post) && (
+                          <Link
+                            href={`/admin/posts/${post.id}`}
+                            className="font-ui text-xs font-bold text-black underline underline-offset-4 hover:text-[#504bdc]"
+                          >
+                            Edit
+                          </Link>
+                        )}
                         <Link
                           href={`/${post.slug}`}
                           target="_blank"
@@ -279,15 +279,17 @@ export default function AdminPostsPage() {
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
                         </Link>
-                        <button
-                          type="button"
-                          title="Delete article"
-                          disabled={savingPost !== null || (isAuthor && post.status !== "draft")}
-                          onClick={() => void removePost(post)}
-                          className="cursor-pointer text-[#888888] hover:text-red-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canEdit(post) && (
+                          <button
+                            type="button"
+                            title="Delete article"
+                            disabled={savingPost !== null}
+                            onClick={() => void removePost(post)}
+                            className="cursor-pointer text-[#888888] hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

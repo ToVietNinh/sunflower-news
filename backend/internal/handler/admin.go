@@ -40,7 +40,7 @@ func NewAdminHandler(repo *repository.NewsRepository, memCache *cache.MemoryCach
 }
 
 func (h *AdminHandler) GetStats(w http.ResponseWriter, r *http.Request) {
-	stats, err := h.repo.GetAdminStats(r.Context(), authorScope(r))
+	stats, err := h.repo.GetAdminStats(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load admin stats")
 		return
@@ -50,6 +50,7 @@ func (h *AdminHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 
 func actorID(r *http.Request) uint64 { return auth.FromContext(r.Context()).UserID }
 
+// authorScope returns the caller's ID when they may change only their own articles, or 0.
 func authorScope(r *http.Request) uint64 {
 	claims := auth.FromContext(r.Context())
 	if claims.SystemRole == "author" {
@@ -67,7 +68,6 @@ func (h *AdminHandler) ListPosts(w http.ResponseWriter, r *http.Request) {
 	posts, total, err := h.repo.ListPosts(r.Context(), repository.PostFilter{
 		Status:       q.Get("status"),
 		CategorySlug: q.Get("category"),
-		AuthorID:     authorScope(r),
 		Sort:         q.Get("sort"),
 		Query:        q.Get("q"),
 		Page:         page,
@@ -95,10 +95,6 @@ func (h *AdminHandler) GetPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load post")
 		return
 	}
-	if owner := authorScope(r); owner != 0 && post.AuthorID != owner {
-		writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found")
-		return
-	}
 	writeJSON(w, http.StatusOK, post)
 }
 
@@ -122,7 +118,7 @@ type postUpsertPayload struct {
 	Tags          []string `json:"tags"`
 }
 
-const errAuthorEdit = "Authors may edit only their own articles, and only before they are published"
+const errAuthorEdit = "Authors may edit only their own articles, and cannot unpublish them"
 
 // authorPublishTime ignores the date an author sends. Articles count towards the month they
 // are published in, so authors cannot place one in another month.
@@ -166,7 +162,7 @@ func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	owner := authorScope(r)
 	featured := body.IsFeatured != nil && *body.IsFeatured
 	recommended := body.IsRecommended != nil && *body.IsRecommended
-	if owner != 0 && ((body.AuthorID != 0 && body.AuthorID != owner) || featured || recommended) {
+	if owner != 0 && body.AuthorID != 0 && body.AuthorID != owner {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may create only their own articles")
 		return
 	}
@@ -241,10 +237,8 @@ func (h *AdminHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	}
 	owner := authorScope(r)
 	status := firstNonEmpty(body.Status, existing.Status)
-	featuredChanged := body.IsFeatured != nil && *body.IsFeatured != existing.IsFeatured
-	recommendedChanged := body.IsRecommended != nil && *body.IsRecommended != existing.IsRecommended
-	if owner != 0 && (existing.AuthorID != owner || existing.Status == "published" ||
-		(body.AuthorID != 0 && body.AuthorID != owner) || featuredChanged || recommendedChanged) {
+	if owner != 0 && (existing.AuthorID != owner || (existing.Status == "published" && status != "published") ||
+		(body.AuthorID != 0 && body.AuthorID != owner)) {
 		writeError(w, http.StatusForbidden, "FORBIDDEN", errAuthorEdit)
 		return
 	}
@@ -252,6 +246,7 @@ func (h *AdminHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// The repository keeps the original time if the article is already live.
 	if owner != 0 && status == "published" {
 		pubAt = authorPublishTime()
 	}
@@ -323,7 +318,7 @@ func (h *AdminHandler) DeletePost(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.repo.DeletePost(r.Context(), actorID(r), id, authorScope(r)); err != nil {
 		if errors.Is(err, repository.ErrForbidden) {
-			writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may delete only their own drafts")
+			writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may delete only their own articles")
 			return
 		}
 		if errors.Is(err, repository.ErrNotFound) {
@@ -575,6 +570,11 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	case "admin", "editor", "author", "reader":
 	default:
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid system role")
+		return
+	}
+	// Otherwise an author could create an admin account and use it to get around their limits.
+	if authorScope(r) != 0 && sysRole != "author" && sysRole != "reader" {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may add only authors and readers")
 		return
 	}
 	if _, err := h.repo.GetUserByEmail(r.Context(), email); err == nil {

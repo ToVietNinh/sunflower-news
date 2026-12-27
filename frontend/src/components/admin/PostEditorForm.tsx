@@ -70,7 +70,9 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   const { categories, postAuthors, savePost, deletePost, uploadMedia, evaluatePost } = useAdminStore();
   const { user } = useAuth();
   const isAuthor = user?.system_role === "author";
-  const readOnly = isAuthor && initialPost?.status === "published";
+  const readOnly = isAuthor && initialPost != null && initialPost.author.id !== user.id;
+  // Authors cannot take a live article down to draft and publish it again in another month.
+  const statusLocked = isAuthor && initialPost?.status === "published";
   const authors = initialPost && !postAuthors.some((author) => author.id === initialPost.author.id)
     ? [initialPost.author, ...postAuthors]
     : postAuthors;
@@ -249,8 +251,8 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   if (readOnly) {
     return (
       <div className="space-y-3">
-        <h1 className="font-display text-xl font-bold">{initialPost?.title}</h1>
-        <p>This article is published. Only an editor or administrator can change it now.</p>
+        <h1 className="font-display text-xl font-bold">{initialPost.title}</h1>
+        <p>This article belongs to {initialPost.author.name}. You can edit only your own articles.</p>
         <Link href="/admin/posts" className="underline">Back to articles</Link>
       </div>
     );
@@ -288,16 +290,14 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
                 <Eye className="h-3.5 w-3.5" />
                 <span>View</span>
               </Link>
-              {(!isAuthor || initialPost.status === "draft") && (
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="inline-flex cursor-pointer items-center gap-1.5 border border-red-200 bg-white px-4 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-red-600 hover:bg-red-600 hover:text-white"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="inline-flex cursor-pointer items-center gap-1.5 border border-red-200 bg-white px-4 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-red-600 hover:bg-red-600 hover:text-white"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete</span>
+              </button>
             </>
           )}
           <button
@@ -561,6 +561,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
               </label>
               <select
                 value={status}
+                disabled={statusLocked}
                 onChange={(e) => setStatus(e.target.value as PostStatus)}
                 className="h-10 w-full border border-[#d8d8d8] bg-white px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
               >
@@ -568,10 +569,11 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
                 <option value="published">Published</option>
                 <option value="scheduled">Scheduled</option>
               </select>
-              {isAuthor && status !== "draft" && (
+              {isAuthor && status === "published" && (
                 <p className="mt-1.5 font-ui text-xs text-[#666666]">
-                  {status === "published" ? "The article goes live as soon as you save." : "You can still edit the article until it goes live."}{" "}
-                  After that, only an editor or administrator can change it.
+                  {statusLocked
+                    ? "This article is live. Your changes appear on the site as soon as you save."
+                    : "The article goes live as soon as you save. After that, you can edit or delete it but not change its date or return it to draft."}
                 </p>
               )}
             </div>
@@ -598,7 +600,6 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
                 <input
                   type="checkbox"
                   checked={isFeatured}
-                  disabled={isAuthor}
                   onChange={(e) => setIsFeatured(e.target.checked)}
                   className="h-4 w-4 accent-[#504bdc]"
                 />
@@ -610,7 +611,6 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
                 <input
                   type="checkbox"
                   checked={isRecommended}
-                  disabled={isAuthor}
                   onChange={(e) => setIsRecommended(e.target.checked)}
                   className="h-4 w-4 accent-[#504bdc]"
                 />
