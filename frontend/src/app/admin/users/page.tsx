@@ -69,7 +69,7 @@ export default function AdminUsersPage() {
           Manage newsroom journalists, editors, and administrative permissions.
         </p>
         <p className="mt-1 font-ui text-xs text-[#666666]">
-          Authors write their own drafts, and an editor or admin publishes them. Only admins can change roles and targets.
+          Authors write and publish their own articles. Editors and admins can also change published articles. Only admins can change roles and targets.
         </p>
       </div>
 

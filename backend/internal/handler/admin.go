@@ -122,6 +122,12 @@ type postUpsertPayload struct {
 	Tags          []string `json:"tags"`
 }
 
+const errAuthorEdit = "Authors may edit only their own articles, and only before they are published"
+
+// authorPublishTime ignores the date an author sends. Articles count towards the month they
+// are published in, so authors cannot place one in another month.
+func authorPublishTime() time.Time { return time.Now().UTC().Truncate(time.Second) }
+
 func postPublishTime(w http.ResponseWriter, raw, status string, current time.Time) (time.Time, bool) {
 	switch status {
 	case "draft", "published", "scheduled":
@@ -160,8 +166,8 @@ func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	owner := authorScope(r)
 	featured := body.IsFeatured != nil && *body.IsFeatured
 	recommended := body.IsRecommended != nil && *body.IsRecommended
-	if owner != 0 && (status != "draft" || (body.AuthorID != 0 && body.AuthorID != owner) || featured || recommended) {
-		writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may create only their own drafts")
+	if owner != 0 && ((body.AuthorID != 0 && body.AuthorID != owner) || featured || recommended) {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may create only their own articles")
 		return
 	}
 	authorID := body.AuthorID
@@ -171,6 +177,9 @@ func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	pubAt, ok := postPublishTime(w, body.PublishedAt, status, time.Now().UTC())
 	if !ok {
 		return
+	}
+	if owner != 0 && status == "published" {
+		pubAt = authorPublishTime()
 	}
 
 	art := &domain.Article{
@@ -234,14 +243,17 @@ func (h *AdminHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	status := firstNonEmpty(body.Status, existing.Status)
 	featuredChanged := body.IsFeatured != nil && *body.IsFeatured != existing.IsFeatured
 	recommendedChanged := body.IsRecommended != nil && *body.IsRecommended != existing.IsRecommended
-	if owner != 0 && (existing.AuthorID != owner || existing.Status != "draft" || status != "draft" ||
+	if owner != 0 && (existing.AuthorID != owner || existing.Status == "published" ||
 		(body.AuthorID != 0 && body.AuthorID != owner) || featuredChanged || recommendedChanged) {
-		writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may edit only their own drafts")
+		writeError(w, http.StatusForbidden, "FORBIDDEN", errAuthorEdit)
 		return
 	}
 	pubAt, ok := postPublishTime(w, body.PublishedAt, status, existing.PublishedAt)
 	if !ok {
 		return
+	}
+	if owner != 0 && status == "published" {
+		pubAt = authorPublishTime()
 	}
 
 	if body.SEOTitle != nil {
@@ -287,7 +299,7 @@ func (h *AdminHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.repo.UpdatePost(r.Context(), actorID(r), existing, body.Tags, owner); err != nil {
 		if errors.Is(err, repository.ErrForbidden) {
-			writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may edit only their own drafts")
+			writeError(w, http.StatusForbidden, "FORBIDDEN", errAuthorEdit)
 			return
 		}
 		writeError(w, http.StatusBadRequest, "UPDATE_FAILED", err.Error())

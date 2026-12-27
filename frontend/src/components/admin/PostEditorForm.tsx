@@ -70,7 +70,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   const { categories, postAuthors, savePost, deletePost, uploadMedia, evaluatePost } = useAdminStore();
   const { user } = useAuth();
   const isAuthor = user?.system_role === "author";
-  const readOnly = isAuthor && initialPost != null && initialPost.status !== "draft";
+  const readOnly = isAuthor && initialPost?.status === "published";
   const authors = initialPost && !postAuthors.some((author) => author.id === initialPost.author.id)
     ? [initialPost.author, ...postAuthors]
     : postAuthors;
@@ -250,7 +250,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
     return (
       <div className="space-y-3">
         <h1 className="font-display text-xl font-bold">{initialPost?.title}</h1>
-        <p>Only an editor or administrator can update this article after it leaves draft status.</p>
+        <p>This article is published. Only an editor or administrator can change it now.</p>
         <Link href="/admin/posts" className="underline">Back to articles</Link>
       </div>
     );
@@ -288,14 +288,16 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
                 <Eye className="h-3.5 w-3.5" />
                 <span>View</span>
               </Link>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="inline-flex cursor-pointer items-center gap-1.5 border border-red-200 bg-white px-4 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-red-600 hover:bg-red-600 hover:text-white"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete</span>
-              </button>
+              {(!isAuthor || initialPost.status === "draft") && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="inline-flex cursor-pointer items-center gap-1.5 border border-red-200 bg-white px-4 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-red-600 hover:bg-red-600 hover:text-white"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete</span>
+                </button>
+              )}
             </>
           )}
           <button
@@ -559,28 +561,36 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
               </label>
               <select
                 value={status}
-                disabled={isAuthor}
                 onChange={(e) => setStatus(e.target.value as PostStatus)}
                 className="h-10 w-full border border-[#d8d8d8] bg-white px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
               >
                 <option value="draft">Draft</option>
-                {!isAuthor && <option value="published">Published</option>}
-                {!isAuthor && <option value="scheduled">Scheduled</option>}
+                <option value="published">Published</option>
+                <option value="scheduled">Scheduled</option>
               </select>
+              {isAuthor && status !== "draft" && (
+                <p className="mt-1.5 font-ui text-xs text-[#666666]">
+                  {status === "published" ? "The article goes live as soon as you save." : "You can still edit the article until it goes live."}{" "}
+                  After that, only an editor or administrator can change it.
+                </p>
+              )}
             </div>
 
-            <div>
-              <label className="mb-1.5 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
-                Publish Date &amp; Time
-              </label>
-              <input
-                type="datetime-local"
-                required
-                value={publishedAt}
-                onChange={(e) => setPublishedAt(e.target.value)}
-                className="h-10 w-full border border-[#d8d8d8] px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
-              />
-            </div>
+            {/* The server sets the time when an author publishes. */}
+            {(!isAuthor || status === "scheduled") && (
+              <div>
+                <label className="mb-1.5 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
+                  Publish Date &amp; Time
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={publishedAt}
+                  onChange={(e) => setPublishedAt(e.target.value)}
+                  className="h-10 w-full border border-[#d8d8d8] px-3 font-ui text-sm outline-none focus:border-[#504bdc]"
+                />
+              </div>
+            )}
 
             <div className="space-y-2.5 border-t border-[#eaeaea] pt-3">
               <label className="flex cursor-pointer items-center justify-between text-sm">

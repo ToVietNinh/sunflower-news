@@ -169,7 +169,6 @@ func TestNewsroomWithMySQL(t *testing.T) {
 			t.Fatal("role update should change only the system role")
 		}
 	})
-	request("POST", "/admin/posts", authorToken, fmt.Sprintf(`{"title":"Draft","category_id":%d,"status":"published"}`, category.ID), http.StatusForbidden)
 	draft := request("POST", "/admin/posts", authorToken, fmt.Sprintf(`{"title":"Draft","category_id":%d,"content_html":"<p>Notes</p>"}`, category.ID), http.StatusCreated)
 	var created struct{ Data domain.Article }
 	checkJSON(draft, &created)
@@ -186,6 +185,57 @@ func TestNewsroomWithMySQL(t *testing.T) {
 		t.Fatalf("PublishScheduledPosts() = %d, %v", published, err)
 	}
 	request("PUT", draftPath, authorToken, `{"title":"Title after publication"}`, http.StatusForbidden)
+
+	t.Run("authors publish their own articles", func(t *testing.T) {
+		writer, token := createUser("publishing-author", "author")
+		send := func(method, path, token, fields string, want int) domain.Article {
+			t.Helper()
+			var response struct{ Data domain.Article }
+			body := request(method, path, token, fmt.Sprintf(`{"title":"Own story","category_id":%d%s}`, category.ID, fields), want)
+			if want < 300 {
+				checkJSON(body, &response)
+			}
+			return response.Data
+		}
+		justNow := func(post domain.Article) {
+			t.Helper()
+			if age := time.Since(post.PublishedAt).Abs(); post.Status != "published" || age > time.Minute {
+				t.Fatalf("article is %s, published %s ago", post.Status, age)
+			}
+		}
+		const backdated = `,"status":"published","published_at":"2020-01-01T00:00:00Z"`
+		for _, fields := range []string{fmt.Sprintf(`,"status":"published","author_id":%d`, author.ID), `,"status":"published","is_featured":true`, `,"status":"published","is_recommended":true`} {
+			send("POST", "/admin/posts", token, fields, http.StatusForbidden)
+		}
+		direct := send("POST", "/admin/posts", token, `,"slug":"own-direct"`+backdated, http.StatusCreated)
+		justNow(direct)
+		if direct.Author.ID != writer.ID {
+			t.Fatalf("author = %d, want %d", direct.Author.ID, writer.ID)
+		}
+
+		later := now.Add(48 * time.Hour).UTC().Truncate(time.Second).Format(time.RFC3339)
+		draft := send("POST", "/admin/posts", token, `,"slug":"own-draft"`, http.StatusCreated)
+		path := fmt.Sprintf("/admin/posts/%d", draft.ID)
+		send("PUT", path, otherAuthorToken, `,"status":"published"`, http.StatusForbidden)
+		send("PUT", path, token, `,"status":"scheduled","published_at":"2020-01-01T00:00:00Z"`, http.StatusBadRequest)
+		if got := send("PUT", path, token, fmt.Sprintf(`,"status":"scheduled","published_at":%q`, later), http.StatusOK); got.Status != "scheduled" || got.PublishedAt.UTC().Format(time.RFC3339) != later {
+			t.Fatalf("article is %s at %s", got.Status, got.PublishedAt)
+		}
+		request("DELETE", path, token, "", http.StatusForbidden)
+		if got := send("PUT", path, token, `,"status":"draft"`, http.StatusOK); got.Status != "draft" {
+			t.Fatalf("status = %s, want draft", got.Status)
+		}
+		justNow(send("PUT", path, token, backdated, http.StatusOK))
+
+		for _, id := range []uint64{direct.ID, draft.ID} {
+			path := fmt.Sprintf("/admin/posts/%d", id)
+			for _, fields := range []string{"", `,"status":"draft"`, backdated} {
+				send("PUT", path, token, fields, http.StatusForbidden)
+			}
+			request("DELETE", path, token, "", http.StatusForbidden)
+			request("DELETE", path, adminToken, "", http.StatusOK)
+		}
+	})
 
 	bookmarkPath := fmt.Sprintf("/bookmarks/%d", oldID)
 	for i := 0; i < 2; i++ {

@@ -470,7 +470,9 @@ func (r *NewsRepository) CreatePost(ctx context.Context, post *domain.Article, t
 	return tx.Commit()
 }
 
-func (r *NewsRepository) UpdatePost(ctx context.Context, actorID uint64, post *domain.Article, tagNames []string, draftOwner uint64) error {
+// UpdatePost saves an article. A non-zero ownerID limits the change to that author's own
+// article while it is not yet published.
+func (r *NewsRepository) UpdatePost(ctx context.Context, actorID uint64, post *domain.Article, tagNames []string, ownerID uint64) error {
 	post.ContentHTML = util.SanitizeEditorialHTML(post.ContentHTML)
 	post.ContentPlain = util.StripHTML(post.ContentHTML)
 	post.ReadingTimeMin = util.EstimateReadingTime(post.ContentHTML)
@@ -485,7 +487,7 @@ func (r *NewsRepository) UpdatePost(ctx context.Context, actorID uint64, post *d
 	if err != nil {
 		return err
 	}
-	if draftOwner != 0 && (before.AuthorID != draftOwner || before.Status != "draft") {
+	if ownerID != 0 && (before.AuthorID != ownerID || before.Status == "published") {
 		return ErrForbidden
 	}
 

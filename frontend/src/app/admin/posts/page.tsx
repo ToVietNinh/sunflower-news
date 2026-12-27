@@ -19,7 +19,7 @@ import { formatPublishDate, formatViews } from "@/lib/api";
 export default function AdminPostsPage() {
   const { categories, stats, updatePostQuick, deletePost } = useAdminStore();
   const { user } = useAuth();
-  const canPublish = user?.system_role !== "author";
+  const isAuthor = user?.system_role === "author";
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | PostStatus>("all");
   const [catFilter, setCatFilter] = useState("all");
@@ -207,10 +207,13 @@ export default function AdminPostsPage() {
                     <td className="whitespace-nowrap px-4 py-3.5">
                       <select
                         value={post.status}
-                        disabled={!canPublish || savingPost !== null}
-                        onChange={(e) =>
-                          void quickUpdate(post, { status: e.target.value as PostStatus })
-                        }
+                        disabled={savingPost !== null || (isAuthor && post.status === "published")}
+                        onChange={(e) => {
+                          const status = e.target.value as PostStatus;
+                          if (isAuthor && status === "published" &&
+                            !window.confirm(`Publish “${post.title}” now? After that, only an editor or administrator can change it.`)) return;
+                          void quickUpdate(post, { status });
+                        }}
                         className="cursor-pointer border border-[#dddddd] bg-white px-2 py-1 font-ui text-xs font-bold uppercase outline-none focus:border-[#504bdc]"
                       >
                         <option value="published">Published</option>
@@ -224,7 +227,7 @@ export default function AdminPostsPage() {
                         <button
                           type="button"
                           title="Toggle Hero Featured"
-                          disabled={!canPublish || savingPost !== null}
+                          disabled={isAuthor || savingPost !== null}
                           onClick={() =>
                             void quickUpdate(post, { is_featured: !post.is_featured })
                           }
@@ -239,7 +242,7 @@ export default function AdminPostsPage() {
                         <button
                           type="button"
                           title="Toggle Recommended Tab"
-                          disabled={!canPublish || savingPost !== null}
+                          disabled={isAuthor || savingPost !== null}
                           onClick={() =>
                             void quickUpdate(post, {
                               is_recommended: !post.is_recommended,
@@ -279,7 +282,7 @@ export default function AdminPostsPage() {
                         <button
                           type="button"
                           title="Delete article"
-                          disabled={savingPost !== null || (!canPublish && post.status !== "draft")}
+                          disabled={savingPost !== null || (isAuthor && post.status !== "draft")}
                           onClick={() => void removePost(post)}
                           className="cursor-pointer text-[#888888] hover:text-red-600"
                         >
