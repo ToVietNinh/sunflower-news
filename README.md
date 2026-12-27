@@ -47,6 +47,11 @@ Cách tính:
 - Chỉ tiêu áp dụng từ tháng được chọn cho đến khi đặt chỉ tiêu mới ở tháng sau. Với tháng đang chạy, trạng thái so kết quả với tỷ lệ thời gian đã trôi qua.
 - Kết quả GA4 được lưu tạm 15 phút. Google có thể cần một đến hai ngày để hoàn tất số liệu gần nhất.
 
+## Phân quyền và nhật ký thay đổi
+
+- `author` chỉ viết và sửa bản nháp của mình; `editor` hoặc `admin` xuất bản. Chỉ `admin` đổi vai trò và chỉ tiêu KPI.
+- **Team & Roles → Change history** (chỉ `admin`) ghi lại ai đã đổi vai trò, tài khoản, chỉ tiêu KPI, tác giả, ngày đăng, và ai đã gỡ hoặc xóa bài đã xuất bản. Nhật ký được lưu cùng lúc với thay đổi và không sửa được trong CMS.
+
 ## Google Search Console
 
 Compose production đã có mã xác minh của WonderBuzz365 làm giá trị mặc định. Biến `GOOGLE_SITE_VERIFICATION` trong `.env` có thể ghi đè giá trị này; để biến trống để tắt thẻ xác minh. Website dùng `SITE_URL=https://wonderbuzz365.com` và cung cấp `/sitemap.xml`, `/sitemaps/1.xml` cùng `/robots.txt`. Sitemap lấy URL công khai trực tiếp từ MySQL, chia mỗi trang dữ liệu thành 5.000 URL. Các trang tài khoản và tìm kiếm được loại khỏi sitemap. Khi API lỗi, sitemap trả HTTP 503 để có thể thử lại.

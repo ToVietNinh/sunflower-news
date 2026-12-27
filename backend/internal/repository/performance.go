@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/jmoiron/sqlx"
 	"sunflower-news/backend/internal/performance"
@@ -40,7 +42,7 @@ func (r *NewsRepository) ListKPITargets(ctx context.Context, month string) ([]pe
 }
 
 // SaveKPITargets sets the same targets for several staff accounts starting with a month.
-func (r *NewsRepository) SaveKPITargets(ctx context.Context, month string, userIDs []uint64, articles, views int64) error {
+func (r *NewsRepository) SaveKPITargets(ctx context.Context, actorID uint64, month string, userIDs []uint64, articles, views int64) error {
 	unique := make(map[uint64]bool, len(userIDs))
 	for _, id := range userIDs {
 		unique[id] = true
@@ -50,22 +52,39 @@ func (r *NewsRepository) SaveKPITargets(ctx context.Context, month string, userI
 		return err
 	}
 	defer tx.Rollback()
-	query, args, err := sqlx.In(`SELECT id FROM users WHERE system_role <> 'reader' AND id IN (?) FOR SHARE`, userIDs)
+	query, args, err := sqlx.In(`SELECT id, name FROM users WHERE system_role <> 'reader' AND id IN (?) ORDER BY id FOR UPDATE`, userIDs)
 	if err != nil {
 		return err
 	}
-	var found []uint64
+	var found []struct {
+		ID   uint64 `db:"id"`
+		Name string `db:"name"`
+	}
 	if err := tx.SelectContext(ctx, &found, query, args...); err != nil {
 		return err
 	}
 	if len(found) != len(unique) {
 		return ErrNotFound
 	}
-	for _, id := range found {
+	for _, member := range found {
+		var before performance.Target
+		err := tx.GetContext(ctx, &before, `
+			SELECT article_target, view_target FROM kpi_targets
+			WHERE user_id = ? AND effective_month <= ? ORDER BY effective_month DESC LIMIT 1
+		`, member.ID, month)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if before.Articles != articles || before.Views != views {
+			if err := writeAudit(ctx, tx, actorID, auditTargetsChanged, member.ID, member.Name,
+				describeTargets(before.Articles, before.Views), describeTargets(articles, views)+" from "+month); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO kpi_targets (user_id, effective_month, article_target, view_target) VALUES (?, ?, ?, ?)
 			ON DUPLICATE KEY UPDATE article_target = ?, view_target = ?
-		`, id, month, articles, views, articles, views); err != nil {
+		`, member.ID, month, articles, views, articles, views); err != nil {
 			return err
 		}
 	}

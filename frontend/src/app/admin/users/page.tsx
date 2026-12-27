@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Plus, Shield, Trash2 } from "lucide-react";
 import { useAdminStore, type AdminUser } from "@/components/admin/AdminStoreProvider";
+import { ChangeHistory } from "@/components/admin/ChangeHistory";
 import { useAuth } from "@/components/providers/AuthProvider";
 
 function slugify(s: string) {
@@ -66,6 +67,9 @@ export default function AdminUsersPage() {
         </h1>
         <p className="mt-1 font-ui text-sm text-[#666666]">
           Manage newsroom journalists, editors, and administrative permissions.
+        </p>
+        <p className="mt-1 font-ui text-xs text-[#666666]">
+          Authors write their own drafts, and an editor or admin publishes them. Only admins can change roles and targets.
         </p>
       </div>
 
@@ -245,6 +249,8 @@ export default function AdminUsersPage() {
           </div>
         </div>
       </div>
+
+      <ChangeHistory version={users.map((member) => `${member.id}:${member.system_role}`).join()} />
     </div>
   );
 }

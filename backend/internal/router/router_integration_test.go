@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -389,6 +390,100 @@ func TestNewsroomWithMySQL(t *testing.T) {
 		}
 		if got := load(""); got.ArticleTarget != 9000 {
 			t.Fatalf("later target was ignored: %+v", got)
+		}
+	})
+
+	t.Run("changes that affect credit are recorded", func(t *testing.T) {
+		_, editorToken := createUser("audit-editor", "editor")
+		first, firstToken := createUser("audit-first", "author")
+		second, _ := createUser("audit-second", "author")
+		type entry = repository.AuditEntry
+		list := func(query string) (entries []entry, more bool) {
+			t.Helper()
+			var response struct {
+				Data struct {
+					Entries []entry
+					HasMore bool `json:"has_more"`
+				}
+			}
+			checkJSON(request("GET", "/admin/audit-log"+query, adminToken, "", http.StatusOK), &response)
+			return response.Data.Entries, response.Data.HasMore
+		}
+		for _, token := range []string{readerToken, authorToken, editorToken} {
+			request("GET", "/admin/audit-log", token, "", http.StatusForbidden)
+		}
+		request("GET", "/admin/audit-log?before=x", adminToken, "", http.StatusBadRequest)
+		start, _ := list("")
+		// latest returns the entries added since the subtest began, oldest first.
+		latest := func() []string {
+			t.Helper()
+			entries, _ := list("")
+			var lines []string
+			for _, e := range entries {
+				if len(start) > 0 && e.ID <= start[0].ID {
+					break
+				}
+				lines = append([]string{strings.Join([]string{e.ActorName, e.Action, e.SubjectName, e.OldValue, e.NewValue}, "|")}, lines...)
+			}
+			return lines
+		}
+
+		published := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+		post := &domain.Article{Title: "Audited", Slug: "audited", Status: "published", AuthorID: first.ID, CategoryID: general.ID, PublishedAt: published}
+		if err := repo.CreatePost(ctx, post, nil); err != nil {
+			t.Fatal(err)
+		}
+		path := fmt.Sprintf("/admin/posts/%d", post.ID)
+		save := func(token, fields string, want int) {
+			t.Helper()
+			request("PUT", path, token, `{"title":"Audited"`+fields+`}`, want)
+		}
+		save(editorToken, "", http.StatusOK) // Nothing relevant changed.
+		save(editorToken, fmt.Sprintf(`,"published_at":%q`, published.Truncate(time.Minute).Format(time.RFC3339)), http.StatusOK)
+		save(firstToken, fmt.Sprintf(`,"author_id":%d`, second.ID), http.StatusForbidden)
+		save(editorToken, `,"author_id":999999`, http.StatusBadRequest)
+		if got := latest(); len(got) != 0 {
+			t.Fatalf("unexpected entries: %v", got)
+		}
+		moved := published.Truncate(time.Minute).Add(-24 * time.Hour)
+		save(editorToken, fmt.Sprintf(`,"author_id":%d`, second.ID), http.StatusOK)
+		save(editorToken, fmt.Sprintf(`,"published_at":%q`, moved.Format(time.RFC3339)), http.StatusOK)
+		save(editorToken, `,"status":"draft"`, http.StatusOK)
+		save(editorToken, `,"status":"published"`, http.StatusOK)
+		request("DELETE", path, editorToken, "", http.StatusOK)
+
+		role := fmt.Sprintf("/admin/users/%d/role", second.ID)
+		request("PATCH", role, adminToken, `{"system_role":"author"}`, http.StatusOK)
+		request("PATCH", role, adminToken, `{"system_role":"editor"}`, http.StatusOK)
+		targets := fmt.Sprintf(`{"month":%q,"user_ids":[%d],"article_target":4,"view_target":100}`, time.Now().UTC().Format("2006-01"), second.ID)
+		request("PUT", "/admin/performance/targets", adminToken, targets, http.StatusOK)
+		request("PUT", "/admin/performance/targets", adminToken, targets, http.StatusOK)
+		request("POST", "/admin/users", adminToken, `{"name":"Audit new","email":"audit-new@example.test","password":"Long-enough-password-1","system_role":"author"}`, http.StatusCreated)
+		request("DELETE", fmt.Sprintf("/admin/users/%d", second.ID), adminToken, "", http.StatusOK)
+
+		want := []string{
+			"audit-editor|author_changed|Audited|audit-first|audit-second",
+			fmt.Sprintf("audit-editor|publish_date_changed|Audited|%s|%s", published.Truncate(time.Minute).Format(time.RFC3339), moved.Format(time.RFC3339)),
+			"audit-editor|article_unpublished|Audited|published|draft",
+			"audit-editor|article_deleted|Audited|audit-second|",
+			"admin|role_changed|audit-second|author|editor",
+			"admin|targets_changed|audit-second|0 articles, 0 views|4 articles, 100 views from " + time.Now().UTC().Format("2006-01"),
+			"admin|member_added|Audit new||author",
+			"admin|member_removed|audit-second|editor|",
+		}
+		if got := latest(); !slices.Equal(got, want) {
+			t.Fatalf("history =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+
+		for i := 0; i < 60; i++ {
+			request("PATCH", fmt.Sprintf("/admin/users/%d/role", first.ID), adminToken, []string{`{"system_role":"editor"}`, `{"system_role":"author"}`}[i%2], http.StatusOK)
+		}
+		page, more := list("")
+		if len(page) != 50 || !more {
+			t.Fatalf("first page has %d entries, more = %v", len(page), more)
+		}
+		if next, _ := list(fmt.Sprintf("?before=%d", page[49].ID)); len(next) == 0 || next[0].ID >= page[49].ID {
+			t.Fatal("second page does not continue the first")
 		}
 	})
 

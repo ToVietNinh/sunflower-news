@@ -166,6 +166,7 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 			r.Group(func(r chi.Router) {
 				r.Use(auth.RequireRoles("admin"))
 				r.Get("/users", adminH.ListUsers)
+				r.Get("/audit-log", adminH.ListAuditLog)
 				r.Post("/users", adminH.CreateUser)
 				r.Put("/users/{id}", adminH.UpdateUser)
 				r.Patch("/users/{id}/role", adminH.UpdateUserRole)

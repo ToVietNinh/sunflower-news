@@ -48,6 +48,8 @@ func (h *AdminHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, stats)
 }
 
+func actorID(r *http.Request) uint64 { return auth.FromContext(r.Context()).UserID }
+
 func authorScope(r *http.Request) uint64 {
 	claims := auth.FromContext(r.Context())
 	if claims.SystemRole == "author" {
@@ -283,7 +285,7 @@ func (h *AdminHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 	}
 	existing.PublishedAt = pubAt
 
-	if err := h.repo.UpdatePost(r.Context(), existing, body.Tags, owner); err != nil {
+	if err := h.repo.UpdatePost(r.Context(), actorID(r), existing, body.Tags, owner); err != nil {
 		if errors.Is(err, repository.ErrForbidden) {
 			writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may edit only their own drafts")
 			return
@@ -307,7 +309,7 @@ func (h *AdminHandler) DeletePost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_ID", "Invalid post ID")
 		return
 	}
-	if err := h.repo.DeletePost(r.Context(), id, authorScope(r)); err != nil {
+	if err := h.repo.DeletePost(r.Context(), actorID(r), id, authorScope(r)); err != nil {
 		if errors.Is(err, repository.ErrForbidden) {
 			writeError(w, http.StatusForbidden, "FORBIDDEN", "Authors may delete only their own drafts")
 			return
@@ -587,7 +589,7 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		Bio:          strings.TrimSpace(body.Bio),
 		Status:       "active",
 	}
-	if err := h.repo.CreateUser(r.Context(), user); err != nil {
+	if err := h.repo.AddMember(r.Context(), actorID(r), user); err != nil {
 		if errors.Is(err, repository.ErrEmailExists) {
 			writeError(w, http.StatusConflict, "EMAIL_EXISTS", "A user with this email already exists")
 			return
@@ -619,7 +621,7 @@ func (h *AdminHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	body.ID = id
 	body.Status = firstNonEmpty(body.Status, "active")
-	if err := h.repo.UpdateUser(r.Context(), &body); err != nil {
+	if err := h.repo.UpdateUser(r.Context(), actorID(r), &body); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "User not found")
 			return
@@ -654,7 +656,7 @@ func (h *AdminHandler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid system role")
 		return
 	}
-	if err := h.repo.UpdateUserRole(r.Context(), id, body.Role); err != nil {
+	if err := h.repo.UpdateUserRole(r.Context(), actorID(r), id, body.Role); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "User not found")
 			return
@@ -676,7 +678,7 @@ func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "SELF_MANAGEMENT_FORBIDDEN", "You cannot remove your own account")
 		return
 	}
-	if err := h.repo.DeleteUser(r.Context(), id); err != nil {
+	if err := h.repo.DeleteUser(r.Context(), actorID(r), id); err != nil {
 		if errors.Is(err, repository.ErrHasRelations) {
 			writeError(w, http.StatusConflict, "USER_HAS_POSTS", "Cannot delete an author who still owns articles")
 			return
@@ -690,6 +692,30 @@ func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 	h.cache.Clear()
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+const auditPageSize = 50
+
+func (h *AdminHandler) ListAuditLog(w http.ResponseWriter, r *http.Request) {
+	var before uint64
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		var err error
+		if before, err = strconv.ParseUint(raw, 10, 64); err != nil || before == 0 {
+			writeError(w, http.StatusBadRequest, "INVALID_CURSOR", "Invalid history position")
+			return
+		}
+	}
+	// One extra row shows whether an older page exists.
+	entries, err := h.repo.ListAuditEntries(r.Context(), before, auditPageSize+1)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load change history")
+		return
+	}
+	hasMore := len(entries) > auditPageSize
+	if hasMore {
+		entries = entries[:auditPageSize]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "has_more": hasMore})
 }
 
 func (h *AdminHandler) ListContacts(w http.ResponseWriter, r *http.Request) {

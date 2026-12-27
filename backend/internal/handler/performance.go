@@ -139,7 +139,7 @@ func (h *PerformanceHandler) SaveTargets(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Targets must be whole numbers of zero or more")
 		return
 	}
-	err := h.repo.SaveKPITargets(r.Context(), month.Format(performance.MonthLayout), body.UserIDs, *body.ArticleTarget, *body.ViewTarget)
+	err := h.repo.SaveKPITargets(r.Context(), actorID(r), month.Format(performance.MonthLayout), body.UserIDs, *body.ArticleTarget, *body.ViewTarget)
 	if errors.Is(err, repository.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "Team member not found")
 		return

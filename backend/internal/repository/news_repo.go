@@ -470,7 +470,7 @@ func (r *NewsRepository) CreatePost(ctx context.Context, post *domain.Article, t
 	return tx.Commit()
 }
 
-func (r *NewsRepository) UpdatePost(ctx context.Context, post *domain.Article, tagNames []string, draftOwner uint64) error {
+func (r *NewsRepository) UpdatePost(ctx context.Context, actorID uint64, post *domain.Article, tagNames []string, draftOwner uint64) error {
 	post.ContentHTML = util.SanitizeEditorialHTML(post.ContentHTML)
 	post.ContentPlain = util.StripHTML(post.ContentHTML)
 	post.ReadingTimeMin = util.EstimateReadingTime(post.ContentHTML)
@@ -481,18 +481,15 @@ func (r *NewsRepository) UpdatePost(ctx context.Context, post *domain.Article, t
 	}
 	defer tx.Rollback()
 
-	if draftOwner != 0 {
-		var draftID uint64
-		err := tx.GetContext(ctx, &draftID, `SELECT id FROM posts WHERE id = ? AND author_id = ? AND status = 'draft' FOR UPDATE`, post.ID, draftOwner)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrForbidden
-		}
-		if err != nil {
-			return err
-		}
+	before, err := lockPost(ctx, tx, post.ID)
+	if err != nil {
+		return err
+	}
+	if draftOwner != 0 && (before.AuthorID != draftOwner || before.Status != "draft") {
+		return ErrForbidden
 	}
 
-	res, err := tx.ExecContext(ctx, `
+	_, err = tx.ExecContext(ctx, `
 		UPDATE posts SET
 			modified_at = UTC_TIMESTAMP(), seo_title = ?, title = ?, slug = ?, excerpt = ?, content_html = ?, content_plain = ?,
 			featured_image = ?, image_caption = ?, format = ?, video_duration = ?, video_url = ?,
@@ -508,12 +505,8 @@ func (r *NewsRepository) UpdatePost(ctx context.Context, post *domain.Article, t
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		var exists int
-		_ = tx.GetContext(ctx, &exists, `SELECT COUNT(*) FROM posts WHERE id = ?`, post.ID)
-		if exists == 0 {
-			return ErrNotFound
-		}
+	if err := auditPostUpdate(ctx, tx, actorID, before, post); err != nil {
+		return err
 	}
 
 	if tagNames != nil {
@@ -524,24 +517,32 @@ func (r *NewsRepository) UpdatePost(ctx context.Context, post *domain.Article, t
 	return tx.Commit()
 }
 
-func (r *NewsRepository) DeletePost(ctx context.Context, id, draftOwner uint64) error {
-	query := `DELETE FROM posts WHERE id = ?`
-	args := []any{id}
-	if draftOwner != 0 {
-		query += ` AND author_id = ? AND status = 'draft'`
-		args = append(args, draftOwner)
-	}
-	res, err := r.db.ExecContext(ctx, query, args...)
+func (r *NewsRepository) DeletePost(ctx context.Context, actorID, id, draftOwner uint64) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if draftOwner != 0 {
-			return ErrForbidden
-		}
-		return ErrNotFound
+	defer tx.Rollback()
+	post, err := lockPost(ctx, tx, id)
+	if draftOwner != 0 && (errors.Is(err, ErrNotFound) || (err == nil && (post.AuthorID != draftOwner || post.Status != "draft"))) {
+		return ErrForbidden
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if post.Status == "published" {
+		author, err := userName(ctx, tx, post.AuthorID)
+		if err != nil {
+			return err
+		}
+		if err := writeAudit(ctx, tx, actorID, auditArticleDeleted, id, post.Title, author, ""); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM posts WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func syncPostTagsTx(ctx context.Context, tx *sqlx.Tx, postID uint64, tagNames []string) error {
@@ -836,33 +837,56 @@ func createUser(ctx context.Context, db sqlx.ExecerContext, u *domain.Author) er
 	return ErrConflict
 }
 
-func (r *NewsRepository) UpdateUser(ctx context.Context, u *domain.Author) error {
-	res, err := r.db.ExecContext(ctx, `
+func (r *NewsRepository) UpdateUser(ctx context.Context, actorID uint64, u *domain.Author) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	before, err := lockMember(ctx, tx, u.ID)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
 		UPDATE users
 		SET name = ?, newsroom_role = ?, avatar_url = ?, bio = ?, system_role = ?, status = ?
 		WHERE id = ?
-	`, u.Name, u.Role, u.AvatarURL, u.Bio, u.SystemRole, u.Status, u.ID)
+	`, u.Name, u.Role, u.AvatarURL, u.Bio, u.SystemRole, u.Status, u.ID); err != nil {
+		return err
+	}
+	if before.SystemRole != u.SystemRole {
+		if err := writeAudit(ctx, tx, actorID, auditRoleChanged, u.ID, u.Name, before.SystemRole, u.SystemRole); err != nil {
+			return err
+		}
+	}
+	if before.Status != u.Status {
+		if err := writeAudit(ctx, tx, actorID, auditStatusChanged, u.ID, u.Name, before.Status, u.Status); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (r *NewsRepository) UpdateUserRole(ctx context.Context, actorID, id uint64, role string) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	return r.requireUpdatedRow(ctx, res, `SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)`, u.ID)
-}
-
-func (r *NewsRepository) UpdateUserRole(ctx context.Context, id uint64, role string) error {
-	result, err := r.db.ExecContext(ctx, `UPDATE users SET system_role = ? WHERE id = ?`, role, id)
-	if err != nil {
+	defer tx.Rollback()
+	before, err := lockMember(ctx, tx, id)
+	if err != nil || before.SystemRole == role {
 		return err
 	}
-	count, err := result.RowsAffected()
-	if err != nil || count > 0 {
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET system_role = ? WHERE id = ?`, role, id); err != nil {
 		return err
 	}
-	// MySQL reports no changed rows when the requested role is already set.
-	_, err = r.GetUserByID(ctx, id)
-	return err
+	if err := writeAudit(ctx, tx, actorID, auditRoleChanged, id, before.Name, before.SystemRole, role); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
-func (r *NewsRepository) DeleteUser(ctx context.Context, id uint64) error {
+func (r *NewsRepository) DeleteUser(ctx context.Context, actorID, id uint64) error {
 	tx, err := r.beginBookmarkTx(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
@@ -884,6 +908,13 @@ func (r *NewsRepository) DeleteUser(ctx context.Context, id uint64) error {
 		return err
 	}
 	if err := changeBookmarkBatch(ctx, tx, id, ids, false); err != nil {
+		return err
+	}
+	member, err := lockMember(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if err := writeAudit(ctx, tx, actorID, auditMemberRemoved, id, member.Name, member.SystemRole, ""); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id); err != nil {
