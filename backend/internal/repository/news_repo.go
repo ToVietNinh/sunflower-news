@@ -629,7 +629,7 @@ func (r *NewsRepository) GetTopAuthors(ctx context.Context, sortBy string) ([]do
 		SELECT p.id, p.author_id, p.favorite_count, p.view_count, c.name AS beat
 		FROM posts p JOIN categories c ON c.id = p.category_id
 		WHERE p.status = 'published'
-		ORDER BY p.favorite_count DESC, p.published_at DESC, p.id DESC
+		ORDER BY p.favorite_count DESC, p.view_count DESC, p.published_at DESC, p.id DESC
 	`); err != nil {
 		return nil, err
 	}

@@ -6,7 +6,8 @@ import { ArrowRight, Award, Bookmark, Eye, FileText, Heart } from "lucide-react"
 import type { Category, TopAuthorStats } from "@/types/news";
 import { useBookmarks } from "@/components/providers/BookmarkProvider";
 import { formatViews } from "@/lib/api";
-import { getArticleAuthorName } from "@/lib/article-author";
+import { getAuthorRoleLabel } from "@/lib/article-author";
+import { AuthorAvatar } from "@/components/shared/AuthorAvatar";
 
 interface AuthorsLeaderboardClientProps {
   authors: TopAuthorStats[];
@@ -21,7 +22,7 @@ export function AuthorsLeaderboardClient({
 }: AuthorsLeaderboardClientProps) {
   const { bookmarkedIds, hydrated } = useBookmarks();
   const [selectedBeat, setSelectedBeat] = useState<string>("all");
-  const [sortBy, setSortBy] = useState<SortKey>("favorites");
+  const [sortBy, setSortBy] = useState<SortKey>("views");
 
   const ranked = useMemo(() => {
     const filtered = authors.filter((entry) => {
@@ -84,8 +85,8 @@ export function AuthorsLeaderboardClient({
         <div className="inline-flex shrink-0 border border-[#dddddd] bg-white p-0.5">
           {(
             [
-              { key: "favorites", label: "Most Favorited" },
               { key: "views", label: "Most Read" },
+              { key: "favorites", label: "Most Favorited" },
               { key: "articles", label: "Most Stories" },
             ] as const
           ).map((tab) => (
@@ -138,23 +139,19 @@ export function AuthorsLeaderboardClient({
                   </div>
 
                   <Link href={`/author/${entry.author.slug}`} className="shrink-0">
-                    <img loading="lazy" decoding="async" width={112} height={112}
-                      src={entry.author.avatar_url}
-                      alt={getArticleAuthorName(entry.author)}
-                      className="h-20 w-20 rounded-full object-cover ring-4 ring-white shadow-sm"
-                    />
+                    <AuthorAvatar src={entry.author.avatar_url} name={entry.author.name} sizes="80px" className="h-20 w-20 text-3xl ring-4 ring-white shadow-sm" />
                   </Link>
 
                   <div className="min-w-0 flex-1">
                     <span className="font-ui text-[11px] font-bold uppercase tracking-widest text-[#504bdc]">
-                      {entry.author.role}
+                      {getAuthorRoleLabel(entry.author)}
                     </span>
                     <h2 className="mt-0.5 font-display text-2xl font-black text-black">
                       <Link
                         href={`/author/${entry.author.slug}`}
                         className="hover:text-[#504bdc]"
                       >
-                        {getArticleAuthorName(entry.author)}
+                        {entry.author.name}
                       </Link>
                     </h2>
                     <p className="mt-2 font-serif text-sm leading-[1.65] text-[#555555]">
@@ -196,7 +193,7 @@ export function AuthorsLeaderboardClient({
               {/* Right: Top 2 Most-Favorited Stories */}
               <div className="border-t border-[#eaeaea] bg-[#fafafa] p-6 sm:p-7 lg:col-span-6 lg:border-l lg:border-t-0">
                 <p className="mb-4 font-ui text-[11px] font-bold uppercase tracking-widest text-[#777777]">
-                  Most-Favorited Stories by {getArticleAuthorName(entry.author)}
+                  Top Stories by {entry.author.name}
                 </p>
                 <div className="space-y-4">
                   {entry.top_two.map((story) => (

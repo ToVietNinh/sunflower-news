@@ -6,7 +6,8 @@ import { ArrowRight, Award, Bookmark, Eye, FileText, Heart } from "lucide-react"
 import type { TopAuthorStats } from "@/types/news";
 import { useBookmarks } from "@/components/providers/BookmarkProvider";
 import { formatViews } from "@/lib/api";
-import { getArticleAuthorName } from "@/lib/article-author";
+import { getAuthorRoleLabel } from "@/lib/article-author";
+import { AuthorAvatar } from "@/components/shared/AuthorAvatar";
 
 interface TopAuthorsSectionProps {
   authors: TopAuthorStats[];
@@ -14,9 +15,15 @@ interface TopAuthorsSectionProps {
 
 type SortKey = "favorites" | "views" | "articles";
 
+const LEADER_LABELS: Record<SortKey, string> = {
+  favorites: "Top Favorited Writer",
+  views: "Most Read Writer",
+  articles: "Most Stories",
+};
+
 export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
   const { bookmarkedIds, hydrated } = useBookmarks();
-  const [sortBy, setSortBy] = useState<SortKey>("favorites");
+  const [sortBy, setSortBy] = useState<SortKey>("views");
 
   const liveAuthors = useMemo(() => {
     const withSavedCounts = authors.map((entry) => {
@@ -52,13 +59,13 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
             <div>
               <div className="mb-1.5 inline-flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-widest text-[#504bdc]">
                 <Award className="h-4 w-4 text-[#e4a41e]" />
-                <span>Reader Favorites</span>
+                <span>Our Writers</span>
               </div>
               <h2 className="font-display text-2xl font-black tracking-tight text-black sm:text-3xl">
                 Top Authors
               </h2>
               <p className="mt-1 font-ui text-sm text-[#777777]">
-                Writers whose stories and articles readers save most often.
+                The writers behind our most-read stories and articles.
               </p>
             </div>
 
@@ -66,8 +73,8 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
               <div className="inline-flex border border-[#dddddd] bg-white p-0.5">
                 {(
                   [
-                    { key: "favorites", label: "Most Favorited" },
                     { key: "views", label: "Most Read" },
+                    { key: "favorites", label: "Most Favorited" },
                     { key: "articles", label: "Most Stories" },
                   ] as const
                 ).map((tab) => (
@@ -105,11 +112,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
               <div className="relative shrink-0">
                 <Link href={`/author/${leader.author.slug}`}>
-                  <img loading="lazy" decoding="async" width={112} height={112}
-                    src={leader.author.avatar_url}
-                    alt={getArticleAuthorName(leader.author)}
-                    className="h-24 w-24 rounded-full object-cover ring-4 ring-[#e4a41e] sm:h-28 sm:w-28"
-                  />
+                  <AuthorAvatar src={leader.author.avatar_url} name={leader.author.name} sizes="112px" className="h-24 w-24 text-4xl ring-4 ring-[#e4a41e] sm:h-28 sm:w-28" />
                 </Link>
                 <span className="absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full bg-[#e4a41e] font-display text-sm font-black text-black shadow-md">
                   #01
@@ -119,7 +122,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="bg-[#e4a41e] px-2.5 py-0.5 font-ui text-[10px] font-extrabold uppercase tracking-widest text-black">
-                    Top Favorited Writer
+                    {LEADER_LABELS[sortBy]}
                   </span>
                   {leader.beats.slice(0, 2).map((beat) => (
                     <span
@@ -136,11 +139,11 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                     href={`/author/${leader.author.slug}`}
                     className="transition-colors hover:text-[#e4a41e]"
                   >
-                    {getArticleAuthorName(leader.author)}
+                    {leader.author.name}
                   </Link>
                 </h3>
                 <p className="font-ui text-xs font-semibold uppercase tracking-wider text-[#9c99ff]">
-                  {leader.author.role}
+                  {getAuthorRoleLabel(leader.author)}
                 </p>
                 <p className="mt-3 font-serif text-sm leading-[1.7] text-white/75 line-clamp-2">
                   {leader.author.bio}
@@ -187,7 +190,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
           <div className="flex flex-col justify-between border-t border-white/15 bg-white/[0.05] p-6 sm:p-8 lg:col-span-5 lg:border-l lg:border-t-0">
             <div>
               <span className="font-ui text-[11px] font-bold uppercase tracking-widest text-[#e4a41e]">
-                Most-Favorited Story
+                Top Story
               </span>
               <Link href={`/${leader.top_article.slug}`} className="group mt-3 block">
                 <div className="aspect-[16/9] w-full overflow-hidden bg-white/10">
@@ -216,7 +219,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                 href={`/author/${leader.author.slug}`}
                 className="inline-flex items-center gap-1.5 font-ui text-xs font-bold uppercase tracking-widest text-white transition-colors hover:text-[#e4a41e]"
               >
-                <span>Read all stories by {getArticleAuthorName(leader.author)}</span>
+                <span>Read all stories by {leader.author.name}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -233,11 +236,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <Link href={`/author/${item.author.slug}`} className="relative shrink-0">
-                    <img loading="lazy" decoding="async" width={112} height={112}
-                      src={item.author.avatar_url}
-                      alt={getArticleAuthorName(item.author)}
-                      className="h-16 w-16 rounded-full object-cover ring-2 ring-[#eaeaea] transition-all group-hover:ring-[#504bdc]"
-                    />
+                    <AuthorAvatar src={item.author.avatar_url} name={item.author.name} sizes="64px" className="h-16 w-16 text-2xl ring-2 ring-[#eaeaea] transition-all group-hover:ring-[#504bdc]" />
                   </Link>
                   <span
                     className={`px-2.5 py-1 font-display text-sm font-black ${
@@ -257,11 +256,11 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                     href={`/author/${item.author.slug}`}
                     className="transition-colors hover:text-[#504bdc]"
                   >
-                    {getArticleAuthorName(item.author)}
+                    {item.author.name}
                   </Link>
                 </h3>
                 <p className="font-ui text-xs font-semibold text-[#504bdc]">
-                  {item.author.role}
+                  {getAuthorRoleLabel(item.author)}
                 </p>
 
                 {/* Metrics Bar */}
@@ -279,7 +278,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                 {/* Top Favorited Story */}
                 <div className="mt-3.5">
                   <span className="font-ui text-[10px] font-bold uppercase tracking-widest text-[#888888]">
-                    Top Favorited Story
+                    Top Story
                   </span>
                   <Link
                     href={`/${item.top_article.slug}`}

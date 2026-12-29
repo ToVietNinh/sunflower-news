@@ -1,5 +1,6 @@
 import { pageMetadata } from "@/lib/seo";
-import { getArticleAuthorName } from "@/lib/article-author";
+import { getAuthorRoleLabel } from "@/lib/article-author";
+import { AuthorAvatar } from "@/components/shared/AuthorAvatar";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: AuthorPageProps): Promise<Met
   const { slug } = await params;
   const data = await fetchAuthorPageData(slug);
   if (!data) notFound();
-  const authorName = getArticleAuthorName(data.author);
+  const authorName = data.author.name;
   return pageMetadata({
     title: authorName,
     description: data.author.bio || `Read the latest articles by ${authorName} on WonderBuzz365. Browse their everyday life stories and knowledge articles, and explore more from this author.`,
@@ -33,7 +34,7 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
   if (!data) notFound();
 
   const { author, articles, stats } = data;
-  const authorName = getArticleAuthorName(author);
+  const authorName = author.name;
 
   return (
     <div className="bg-white">
@@ -52,19 +53,15 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
           </nav>
 
           <div className="flex flex-col items-start gap-6 sm:flex-row sm:items-center">
-            <img loading="lazy" decoding="async" width={112} height={112}
-              src={author.avatar_url}
-              alt={authorName}
-              className="h-24 w-24 rounded-full object-cover ring-4 ring-white shadow-md sm:h-28 sm:w-28"
-            />
+            <AuthorAvatar src={author.avatar_url} name={authorName} sizes="112px" className="h-24 w-24 text-4xl ring-4 ring-white shadow-md sm:h-28 sm:w-28" />
             <div className="flex-1">
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="font-ui text-xs font-bold uppercase tracking-widest text-[#504bdc]">
-                  {author.role}
+                  {getAuthorRoleLabel(author)}
                 </span>
                 {stats && (
                   <span className="inline-flex items-center gap-1 bg-[#e4a41e] px-2.5 py-0.5 font-ui text-[11px] font-extrabold uppercase tracking-wider text-black">
-                    <Award className="h-3 w-3" /> Rank #{stats.rank} Most Favorited
+                    <Award className="h-3 w-3" /> Rank #{stats.rank} Most Read
                   </span>
                 )}
               </div>

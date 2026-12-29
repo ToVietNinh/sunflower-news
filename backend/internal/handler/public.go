@@ -405,7 +405,7 @@ func (h *PublicHandler) GetAuthorBySlug(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var stats *domain.TopAuthorStats
-	if allTop, err := h.topAuthors(r.Context(), "favorites"); err == nil {
+	if allTop, err := h.topAuthors(r.Context(), "views"); err == nil {
 		for i := range allTop {
 			if allTop[i].Author.ID == author.ID {
 				cp := allTop[i]

@@ -6,7 +6,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ChevronRight, Eye, Play } from "lucide-react";
 import { fetchArticleAds, fetchArticleDetail, formatPublishDate, formatViews } from "@/lib/api";
-import { getArticleAuthorName, hasNamedByline } from "@/lib/article-author";
+import { getArticleAuthorName, getAuthorRoleLabel, hasNamedByline } from "@/lib/article-author";
+import { AuthorAvatar } from "@/components/shared/AuthorAvatar";
 import { ReadingProgressBar } from "@/components/article/ReadingProgressBar";
 import { StickyShareBar } from "@/components/article/StickyShareBar";
 import { ArticleBodyWithLightbox } from "@/components/article/ArticleBodyWithLightbox";
@@ -180,12 +181,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e5e5] pt-5">
                   <div className="flex items-center gap-3">
                     <Link href={`/author/${article.author.slug}`}>
-                      <ArticleImage
-                        src={article.author.avatar_url}
-                        sizes="48px"
-                        alt={authorName}
-                        className="h-11 w-11 rounded-full object-cover"
-                      />
+                      <AuthorAvatar src={article.author.avatar_url} name={authorName} sizes="48px" className="h-11 w-11 text-base" />
                     </Link>
                     <div>
                       <Link
@@ -297,16 +293,11 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                 {/* Author Bio Box */}
                 <div className="mt-10 flex flex-col gap-5 border-l-4 border-[#504bdc] bg-[#f4f4f4] p-6 sm:flex-row sm:items-start">
                   <Link href={`/author/${article.author.slug}`} className="shrink-0">
-                    <ArticleImage
-                      src={article.author.avatar_url}
-                        sizes="48px"
-                      alt={authorName}
-                      className="h-20 w-20 rounded-full object-cover"
-                    />
+                    <AuthorAvatar src={article.author.avatar_url} name={authorName} sizes="80px" className="h-20 w-20 text-3xl" />
                   </Link>
                   <div>
                     <span className="font-ui text-[11px] font-bold uppercase tracking-widest text-[#504bdc]">
-                      {article.author.role}
+                      {getAuthorRoleLabel(article.author)}
                     </span>
                     <h3 className="mt-0.5 font-display text-xl font-black text-black">
                       <Link

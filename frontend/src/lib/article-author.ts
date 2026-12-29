@@ -7,3 +7,15 @@ export function hasNamedByline(author: Author): boolean {
 export function getArticleAuthorName(author: Author): string {
   return hasNamedByline(author) ? author.name : "WonderBuzz365";
 }
+
+const ROLE_LABELS: Record<string, string> = {
+  admin: "Admin",
+  editor: "Editor",
+  author: "Author",
+  reader: "Reader",
+};
+
+// The account's role in Team & Roles, not the free-text job title in author.role.
+export function getAuthorRoleLabel(author: Author): string {
+  return ROLE_LABELS[author.system_role ?? ""] ?? "";
+}

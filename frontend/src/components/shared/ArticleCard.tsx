@@ -5,6 +5,7 @@ import { Play } from "lucide-react";
 import type { Article } from "@/types/news";
 import { formatPublishDate } from "@/lib/api";
 import { getArticleAuthorName, hasNamedByline } from "@/lib/article-author";
+import { AuthorAvatar } from "@/components/shared/AuthorAvatar";
 import { BookmarkButton } from "./BookmarkButton";
 
 interface ArticleCardProps {
@@ -70,12 +71,7 @@ export function ArticleCard({
           </p>
 
           <div className="mt-4 flex items-center gap-2.5 pt-2">
-            <ArticleImage
-              src={article.author.avatar_url}
-              sizes="40px"
-              alt={authorName}
-              className="h-7 w-7 rounded-full object-cover"
-            />
+            <AuthorAvatar src={article.author.avatar_url} name={authorName} sizes="40px" className="h-7 w-7 text-xs" />
             <Link
               href={`/author/${article.author.slug}`}
               className="font-ui text-xs font-bold text-black hover:text-[#504bdc]"
