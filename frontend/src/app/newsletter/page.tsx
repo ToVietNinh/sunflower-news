@@ -6,16 +6,16 @@ import { NewsletterForm } from "@/components/shared/NewsletterForm";
 
 export const metadata: Metadata = pageMetadata({
   title: "Newsletter",
-  description: "Subscribe to the WonderBuzz365 newsletter for independent news, thoughtful perspectives and a selection of our latest reporting and weekend editorial stories.",
+  description: "Subscribe to the WonderBuzz365 newsletter for stories about everyday life, family and relationships, and for articles that share useful knowledge.",
   path: "/newsletter",
   noindex: false,
 });
 
 const BENEFITS = [
-  "Curated roundup of top local and national reporting",
-  "Weekend long-form deep dives from our Metro & Innovation desks",
-  "Early invitations to live reader town halls and visual screenings",
-  "Zero inbox clutter — unsubscribe in a single click anytime",
+  "Stories about family, relationships and everyday life",
+  "New stories and articles in one email",
+  "Easy-to-read articles about animals, finance and technology",
+  "You can ask us to stop the emails at any time",
 ];
 
 export default function NewsletterPage() {
@@ -34,8 +34,8 @@ export default function NewsletterPage() {
           </h1>
 
           <p className="mt-4 max-w-2xl font-serif text-base leading-[1.8] text-[#444444] sm:text-lg">
-            Thoughtful local journalism, practical science & technology reporting, and slow travel
-            dispatches — written for busy readers who value depth over noise.
+            Stories about everyday life, family and relationships, together with easy-to-read articles
+            about animals, finance and technology.
           </p>
 
           <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">

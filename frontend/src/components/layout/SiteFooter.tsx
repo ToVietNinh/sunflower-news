@@ -25,8 +25,8 @@ export function SiteFooter({ categories, trending }: SiteFooterProps) {
             <BrandLogo onDark className="w-[264px]" />
           </Link>
           <p className="mt-4 max-w-sm font-serif text-sm leading-relaxed text-white/70">
-            WonderBuzz365 brings readers closer to their communities through stories about local life,
-            education, practical innovation, food and travel.
+            WonderBuzz365 shares stories about everyday life, family and relationships, alongside
+            easy-to-read articles about animals, finance and technology.
           </p>
         </div>
 

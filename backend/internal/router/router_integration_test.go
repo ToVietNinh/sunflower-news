@@ -142,6 +142,16 @@ func TestNewsroomWithMySQL(t *testing.T) {
 		createPublished(fmt.Sprintf("headline-%03d", i), general.ID, now, false)
 	}
 
+	for _, slug := range []string{"about-us", "contact-us", "cookie-policy", "privacy-policy", "terms-of-service"} {
+		page := string(request("GET", "/pages/"+slug, "", "", http.StatusOK))
+		if !strings.Contains(page, "everyday life") || !strings.Contains(page, "wonderbuzz365@gmail.com") {
+			t.Fatalf("%s does not describe the site: %s", slug, page)
+		}
+		if (slug == "about-us" || slug == "terms-of-service") && !strings.Contains(page, "fiction") {
+			t.Fatalf("%s does not say that drama stories are fiction: %s", slug, page)
+		}
+	}
+
 	request("GET", "/admin/users", readerToken, "", http.StatusForbidden)
 	request("GET", "/admin/users", adminToken, "", http.StatusOK)
 	request("POST", "/admin/users", adminToken, `{"name":"New team member","email":"team@example.test"}`, http.StatusBadRequest)

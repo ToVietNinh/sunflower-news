@@ -11,8 +11,8 @@ export function getSiteURL(): URL | undefined {
   return url;
 }
 
-export const SITE_TITLE = "WonderBuzz365 — Independent Journalism, Culture & Innovation";
-export const SITE_DESCRIPTION = "Explore independent reporting on local news, education, culture, practical innovation, food and travel, with fresh stories and perspectives on WonderBuzz365.";
+export const SITE_TITLE = "WonderBuzz365 — Everyday Life Stories & Useful Knowledge";
+export const SITE_DESCRIPTION = "Read stories about everyday life, family and relationships on WonderBuzz365, alongside easy-to-read articles about animals, finance and technology.";
 
 export function absoluteURL(path: string): string {
   return new URL(path, getSiteURL() ?? "https://wonderbuzz365.com").href;

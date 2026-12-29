@@ -16,6 +16,9 @@ import { ArticleCard } from "@/components/shared/ArticleCard";
 import { AdCreative } from "@/components/shared/AdCreative";
 import { SectionHeader } from "@/components/home/SectionHeader";
 
+// Stories in this section are invented, so they are labelled and not marked up as news.
+const FICTION_CATEGORY = "drama-story";
+
 export const dynamic = "force-dynamic";
 
 interface ArticlePageProps {
@@ -77,9 +80,11 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
     ? splitArticleHtmlForAd(article.content_html)
     : [article.content_html, ""];
 
+  const isFiction = article.category.slug === FICTION_CATEGORY;
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "NewsArticle",
+    "@type": isFiction ? "Article" : "NewsArticle",
+    genre: isFiction ? "Fiction" : undefined,
     headline: article.title,
     description: metaDescription(article.excerpt, article.content_html),
     image: article.featured_image ? [absoluteURL(article.featured_image)] : undefined,
@@ -252,6 +257,9 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
 
               {/* Center Reading Column */}
               <div className={`order-1 lg:order-2 ${hasSidebarAds ? "lg:col-span-7" : "mx-auto w-full max-w-4xl lg:col-span-10"}`}>
+                {isFiction && (
+                  <p className="mb-6 font-ui text-sm text-[#666666]">This is a work of fiction.</p>
+                )}
                 <ArticleBodyWithLightbox html={firstHalfHtml} />
 
                 {middleAd && secondHalfHtml && (

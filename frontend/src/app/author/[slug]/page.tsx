@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: AuthorPageProps): Promise<Met
   const authorName = getArticleAuthorName(data.author);
   return pageMetadata({
     title: authorName,
-    description: data.author.bio || `Read the latest articles by ${authorName} on WonderBuzz365. Browse published stories, reporting and perspectives, and explore more from this author.`,
+    description: data.author.bio || `Read the latest articles by ${authorName} on WonderBuzz365. Browse their everyday life stories and knowledge articles, and explore more from this author.`,
     path: `/author/${encodeURIComponent(slug)}`,
     image: data.author.avatar_url,
   });

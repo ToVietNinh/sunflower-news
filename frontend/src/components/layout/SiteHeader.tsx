@@ -562,7 +562,7 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
             <div className="mt-7 grid grid-cols-1 gap-7 sm:grid-cols-2">
               <div>
                 <h3 className="mb-3 font-ui text-xs font-bold uppercase tracking-widest text-[#504bdc]">
-                  News Sections
+                  Sections
                 </h3>
                 <ul className="space-y-2.5">
                   {navCategories.map((c) => (
@@ -695,8 +695,8 @@ export function SiteHeader({ categories, allArticles, showSubscribe = true }: Si
               of the conversation.
             </h3>
             <p className="mt-3 font-serif text-sm leading-relaxed text-[#555555]">
-              Get the day&apos;s essential local reporting, innovation dispatches, and weekend reads
-              straight to your inbox. We respect your privacy and never spam.
+              Get stories about everyday life and easy-to-read articles about animals, finance and
+              technology in your inbox. We respect your privacy and never spam.
             </p>
 
             <div className="mt-6">

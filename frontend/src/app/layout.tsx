@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { getSiteURL } from "@/lib/seo";
+import { getSiteURL, SITE_DESCRIPTION, SITE_TITLE } from "@/lib/seo";
 import { Suspense } from "react";
 import { Epilogue, Merriweather, Red_Hat_Display } from "next/font/google";
 import "./globals.css";
@@ -38,17 +38,15 @@ const redHatDisplay = Red_Hat_Display({
 const siteMetadata: Metadata = {
   robots: { "max-image-preview": "large" },
   title: {
-    default: "WonderBuzz365 — Independent Journalism, Culture & Innovation",
+    default: SITE_TITLE,
     template: "%s | WonderBuzz365",
   },
-  description:
-    "Where voices unite, stories flourish, and community thrives. Local news, education, practical innovation, food & travel, and visual dispatches.",
+  description: SITE_DESCRIPTION,
   openGraph: {
     type: "website",
     siteName: "WonderBuzz365",
-    title: "WonderBuzz365 — Independent Journalism, Culture & Innovation",
-    description:
-      "Independent digital newspaper covering local reporting, education, innovation, food & travel, and documentary video dispatches.",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
 };
 

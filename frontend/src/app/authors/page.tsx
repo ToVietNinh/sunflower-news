@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = pageMetadata({
   title: "Top Authors",
-  description: "Meet the journalists behind WonderBuzz365. Explore their reporting, reader favorites and latest stories across local news, culture, education and innovation.",
+  description: "Meet the writers behind WonderBuzz365. Explore their everyday life stories, reader favorites and articles about animals, finance and technology.",
   path: "/authors",
   noindex: false,
 });
@@ -49,14 +49,13 @@ export default async function TopAuthorsPage() {
 
           <div className="inline-flex items-center gap-2 bg-black px-3 py-1 font-ui text-[11px] font-bold uppercase tracking-widest text-[#e4a41e]">
             <Award className="h-3.5 w-3.5" />
-            <span>Newsroom Leaderboard</span>
+            <span>Reader Favorites</span>
           </div>
           <h1 className="mt-3 font-display text-3xl font-black tracking-tight text-black sm:text-5xl">
             Top Favorited Authors
           </h1>
           <p className="mt-3 max-w-2xl font-serif text-base leading-relaxed text-[#555555]">
-            Meet the reporters and visual storytellers whose dispatches readers save, revisit, and
-            share most often across WonderBuzz365.
+            Meet the writers whose stories and articles readers save most often on WonderBuzz365.
           </p>
         </div>
       </section>

@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: TagPageProps): Promise<Metada
   if (!data) notFound();
   return pageMetadata({
     title: `#${data.tag.name}`,
-    description: `Read the latest stories about ${data.tag.name} on WonderBuzz365, with independent reporting, insights and perspectives from our journalists.`,
+    description: `Read the latest stories about ${data.tag.name} on WonderBuzz365, from everyday life stories to articles that share useful knowledge.`,
     path: `/tag/${encodeURIComponent(slug)}`,
     image: data.articles[0]?.featured_image,
   });

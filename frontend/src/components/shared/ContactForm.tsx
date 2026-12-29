@@ -97,7 +97,7 @@ export function ContactForm() {
           type="text"
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
-          placeholder="News tip, correction, or inquiry"
+          placeholder="Story idea, correction, or question"
           className="h-11 w-full border border-[#d8d8d8] bg-white px-3.5 font-ui text-sm outline-none focus:border-[#504bdc]"
         />
       </div>

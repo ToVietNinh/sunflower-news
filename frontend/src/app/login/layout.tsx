@@ -2,7 +2,7 @@ import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "Sign In",
-  description: "Sign in to your WonderBuzz365 account to save stories, revisit your reading list and follow independent reporting on news, culture, education and innovation.",
+  description: "Sign in to your WonderBuzz365 account to save stories about everyday life, revisit your reading list and find articles that share useful knowledge.",
   path: "/login",
   noindex: true,
 });

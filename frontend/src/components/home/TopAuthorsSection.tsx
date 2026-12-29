@@ -58,7 +58,7 @@ export function TopAuthorsSection({ authors }: TopAuthorsSectionProps) {
                 Top Authors
               </h2>
               <p className="mt-1 font-ui text-sm text-[#777777]">
-                Journalists with the most-favorited stories across the WonderBuzz365 newsroom.
+                Writers whose stories and articles readers save most often.
               </p>
             </div>
 

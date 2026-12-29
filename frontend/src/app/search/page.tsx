@@ -4,7 +4,7 @@ import { fetchPageAds } from "@/lib/api";
 
 export const metadata = pageMetadata({
   title: "Search",
-  description: "Search WonderBuzz365 for independent reporting, stories and perspectives on local news, education, culture, innovation, food, travel and the topics you follow.",
+  description: "Search WonderBuzz365 for stories about everyday life, family and relationships, and for articles about animals, finance, technology and more.",
   path: "/search",
   noindex: true,
 });
