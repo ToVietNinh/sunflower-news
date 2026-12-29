@@ -26,6 +26,8 @@ function describe({ action, subject_name: subject, old_value: before, new_value:
   switch (action) {
     case "role_changed": return <>changed the role of {name} from {before} to {after}</>;
     case "status_changed": return <>changed the account status of {name} from {before} to {after}</>;
+    case "name_changed": return <>renamed {name} to {after}</>;
+    case "profile_changed": return <>changed the {after} of {name}</>;
     case "member_added": return <>added {name} as {after}</>;
     case "member_removed": return <>removed {name}, who was {before}</>;
     case "author_changed": return <>changed the author of {name} from {before} to {after}</>;
@@ -82,7 +84,7 @@ export function ChangeHistory({ version }: { version: string }) {
       <div className="px-5 py-4">
         <h2 className="font-display text-base font-black text-black">Change history</h2>
         <p className="mt-0.5 font-ui text-xs text-[#666666]">
-          Roles, accounts, monthly targets, and changes to the author, date, or status of published articles. Entries cannot be edited or removed here.
+          Roles, accounts, profiles, monthly targets, and changes to the author, date, or status of published articles. Entries cannot be edited or removed here.
         </p>
       </div>
       {error && (

@@ -6,11 +6,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"sunflower-news/backend/internal/auth"
@@ -678,6 +680,70 @@ func (h *AdminHandler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
 	}
 	h.cache.InvalidatePrefix("public:top-authors")
 	writeJSON(w, http.StatusOK, body)
+}
+
+const (
+	maxNameLength      = 150
+	maxBioLength       = 500
+	maxAvatarURLLength = 512
+)
+
+func (h *AdminHandler) UpdateUserProfile(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseUint(chi.URLParam(r, "id"), 10, 64)
+	if err != nil || id == 0 {
+		writeError(w, http.StatusBadRequest, "INVALID_ID", "Invalid user ID")
+		return
+	}
+	claims := auth.FromContext(r.Context())
+	if claims.SystemRole != "admin" && claims.UserID != id {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "You can edit only your own profile")
+		return
+	}
+	var body repository.MemberProfile
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON payload")
+		return
+	}
+	body.Name = strings.Join(strings.Fields(body.Name), " ")
+	body.Bio = strings.TrimSpace(body.Bio)
+	body.AvatarURL = strings.TrimSpace(body.AvatarURL)
+	switch {
+	case body.Name == "" || utf8.RuneCountInString(body.Name) > maxNameLength:
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Enter a name of up to 150 characters")
+		return
+	case utf8.RuneCountInString(body.Bio) > maxBioLength:
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "The bio can have up to 500 characters")
+		return
+	case !validAvatarURL(body.AvatarURL):
+		writeError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Upload a photo or use an HTTP or HTTPS address")
+		return
+	}
+	if err := h.repo.UpdateUserProfile(r.Context(), claims.UserID, id, body); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "User not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "UPDATE_FAILED", "Could not update the profile")
+		return
+	}
+	// The name and photo appear on articles, the home page and author pages.
+	h.cache.Clear()
+	writeJSON(w, http.StatusOK, body)
+}
+
+// An empty address means no photo.
+func validAvatarURL(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	if utf8.RuneCountInString(raw) > maxAvatarURLLength {
+		return false
+	}
+	if strings.HasPrefix(raw, "/uploads/") {
+		return true
+	}
+	parsed, err := url.Parse(raw)
+	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Host != ""
 }
 
 func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {

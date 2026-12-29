@@ -340,7 +340,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           {viewOnly && (
             <p className="mb-6 border border-[#e5e5e5] bg-white px-4 py-3 font-ui text-sm text-[#666666]">
-              <strong className="text-black">View only.</strong> Your role can read this page but not change it.
+              <strong className="text-black">View only.</strong> Your role can read this page and edit your own profile, but not change other members.
             </p>
           )}
           {!hydrated ? (

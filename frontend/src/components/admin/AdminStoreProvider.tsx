@@ -25,6 +25,8 @@ export interface AdminUser extends Author {
   status: "active" | "suspended";
 }
 
+export type MemberProfile = Pick<AdminUser, "name" | "avatar_url" | "bio">;
+
 export interface AdminSubscriber {
   id: number;
   email: string;
@@ -98,6 +100,7 @@ interface AdminContextValue extends AdminState {
   saveStaticPage: (page: StaticPage) => Promise<void>;
   saveUser: (user: Omit<AdminUser, "id"> & { password: string }) => Promise<boolean>;
   updateUserRole: (id: number, role: AdminUser["system_role"]) => Promise<void>;
+  updateUserProfile: (id: number, profile: MemberProfile) => Promise<boolean>;
   deleteUser: (id: number) => Promise<void>;
   uploadMedia: (file: File) => Promise<string | null>;
   evaluatePost: (input: {
@@ -120,7 +123,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
 }
 
 function AdminSessionStore({ children }: { children: React.ReactNode }) {
-  const { user, isStaff } = useAuth();
+  const { user, isStaff, refreshUser } = useAuth();
   const [state, setState] = useState<AdminState>(emptyState);
   const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -470,6 +473,31 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
     [user, notify, handleApiError, refreshAll]
   );
 
+  const updateUserProfile = useCallback(
+    async (id: number, profile: MemberProfile): Promise<boolean> => {
+      if (user?.system_role !== "admin" && user?.id !== id) return false;
+      try {
+        const { data } = await clientApiFetch<MemberProfile>(`/api/v1/admin/users/${id}/profile`, {
+          method: "PATCH",
+          body: JSON.stringify(profile),
+        });
+        setState((prev) => ({
+          ...prev,
+          users: prev.users.map((member) => member.id === id ? { ...member, ...data } : member),
+        }));
+        notify("Profile updated");
+        // The signed-in member's name and photo are also shown in the header.
+        if (user.id === id) void refreshUser();
+        else void refreshAll();
+        return true;
+      } catch (err) {
+        handleApiError(err, "Failed to update the profile");
+        return false;
+      }
+    },
+    [user, notify, handleApiError, refreshAll, refreshUser]
+  );
+
   const deleteUser = useCallback(
     async (id: number) => {
       if (user?.system_role !== "admin" || user.id === id) return;
@@ -554,6 +582,7 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
         saveStaticPage,
         saveUser,
         updateUserRole,
+        updateUserProfile,
         deleteUser,
         uploadMedia,
         evaluatePost,

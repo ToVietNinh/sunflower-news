@@ -895,6 +895,53 @@ func (r *NewsRepository) UpdateUserRole(ctx context.Context, actorID, id uint64,
 	return tx.Commit()
 }
 
+// MemberProfile holds the public details that a member can change.
+type MemberProfile struct {
+	Name      string `db:"name" json:"name"`
+	AvatarURL string `db:"avatar_url" json:"avatar_url"`
+	Bio       string `db:"bio" json:"bio"`
+}
+
+// UpdateUserProfile keeps the slug, so links to the author page still work after a rename.
+func (r *NewsRepository) UpdateUserProfile(ctx context.Context, actorID, id uint64, profile MemberProfile) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var before MemberProfile
+	err = tx.GetContext(ctx, &before, `SELECT name, avatar_url, bio FROM users WHERE id = ? FOR UPDATE`, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil || before == profile {
+		return err
+	}
+	// Record first, so an entry about your own rename names you as you were.
+	if before.Name != profile.Name {
+		if err := writeAudit(ctx, tx, actorID, auditNameChanged, id, before.Name, before.Name, profile.Name); err != nil {
+			return err
+		}
+	}
+	var details []string
+	if before.AvatarURL != profile.AvatarURL {
+		details = append(details, "photo")
+	}
+	if before.Bio != profile.Bio {
+		details = append(details, "bio")
+	}
+	if len(details) > 0 {
+		if err := writeAudit(ctx, tx, actorID, auditProfileChanged, id, before.Name, "", strings.Join(details, " and ")); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET name = ?, avatar_url = ?, bio = ? WHERE id = ?`,
+		profile.Name, profile.AvatarURL, profile.Bio, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (r *NewsRepository) DeleteUser(ctx context.Context, actorID, id uint64) error {
 	tx, err := r.beginBookmarkTx(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {

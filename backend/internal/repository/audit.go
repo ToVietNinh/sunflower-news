@@ -16,6 +16,8 @@ const (
 	auditMemberRemoved      = "member_removed"
 	auditRoleChanged        = "role_changed"
 	auditStatusChanged      = "status_changed"
+	auditNameChanged        = "name_changed"
+	auditProfileChanged     = "profile_changed"
 	auditAuthorChanged      = "author_changed"
 	auditArticleDeleted     = "article_deleted"
 	auditArticleUnpublished = "article_unpublished"

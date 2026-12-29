@@ -158,6 +158,8 @@ func New(cfg config.Config, db *sqlx.DB, repo *repository.NewsRepository, memCac
 			r.Get("/performance", performanceH.GetReport)
 			r.Get("/users", adminH.ListUsers)
 			r.Get("/audit-log", adminH.ListAuditLog)
+			// The handler lets everyone except admins edit only their own profile.
+			r.Patch("/users/{id}/profile", adminH.UpdateUserProfile)
 
 			// Authors share these with admins, though CreateUser limits the roles they can give.
 			r.Group(func(r chi.Router) {

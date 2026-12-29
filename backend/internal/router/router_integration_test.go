@@ -179,6 +179,77 @@ func TestNewsroomWithMySQL(t *testing.T) {
 			t.Fatal("role update should change only the system role")
 		}
 	})
+	t.Run("members edit their own profile and admins edit any", func(t *testing.T) {
+		writer, writerToken := createUser("profile-writer", "author")
+		editor, editorToken := createUser("profile-editor", "editor")
+		reader, readerToken := createUser("profile-reader", "reader")
+		path := func(id uint64) string { return fmt.Sprintf("/admin/users/%d/profile", id) }
+		body := `{"name":"  Nguyễn   Văn A ","avatar_url":"/uploads/2026/12/a.jpg","bio":" Writes stories. ","system_role":"admin","status":"suspended","slug":"taken"}`
+
+		request("PATCH", path(writer.ID), "", body, http.StatusUnauthorized)
+		request("PATCH", path(reader.ID), readerToken, body, http.StatusForbidden)
+		for _, token := range []string{writerToken, editorToken} {
+			request("PATCH", path(admin.ID), token, body, http.StatusForbidden)
+			request("PATCH", path(reader.ID), token, body, http.StatusForbidden)
+		}
+		for _, bad := range []string{
+			`{"name":"  "}`, `{"name":"A","avatar_url":"javascript:alert(1)"}`, `{"name":"A","avatar_url":"//evil.test/a.png"}`,
+			fmt.Sprintf(`{"name":%q}`, strings.Repeat("ễ", 151)), fmt.Sprintf(`{"name":"A","bio":%q}`, strings.Repeat("ễ", 501)),
+		} {
+			request("PATCH", path(writer.ID), writerToken, bad, http.StatusBadRequest)
+		}
+		request("PATCH", path(999999), adminToken, body, http.StatusNotFound)
+
+		for _, edit := range []struct {
+			user  *domain.Author
+			token string
+		}{{writer, writerToken}, {editor, editorToken}, {reader, adminToken}} {
+			if edit.user != reader { // Readers have no public page.
+				request("GET", "/authors/"+edit.user.Slug, "", "", http.StatusOK)
+			}
+			request("PATCH", path(edit.user.ID), edit.token, body, http.StatusOK)
+			request("PATCH", path(edit.user.ID), edit.token, body, http.StatusOK) // Nothing changed.
+			got, err := repo.GetUserByID(ctx, edit.user.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Name != "Nguyễn Văn A" || got.AvatarURL != "/uploads/2026/12/a.jpg" || got.Bio != "Writes stories." {
+				t.Fatalf("profile was not saved: %+v", got)
+			}
+			if got.SystemRole != edit.user.SystemRole || got.Status != edit.user.Status || got.Slug != edit.user.Slug || got.Email != edit.user.Email {
+				t.Fatalf("profile edit changed the account: %+v", got)
+			}
+			if edit.user == reader {
+				continue
+			}
+			if page := request("GET", "/authors/"+edit.user.Slug, "", "", http.StatusOK); !strings.Contains(page, "Nguyễn Văn A") {
+				t.Fatalf("author page still shows the old name: %s", page)
+			}
+		}
+		request("PATCH", path(writer.ID), writerToken, `{"name":"Nguyễn Văn A"}`, http.StatusOK)
+		request("GET", "/auth/me", writerToken, "", http.StatusOK)
+
+		entries, err := repo.ListAuditEntries(ctx, 0, 7)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var lines []string
+		for _, e := range entries {
+			lines = append(lines, strings.Join([]string{e.ActorName, e.Action, e.SubjectName, e.OldValue, e.NewValue}, "|"))
+		}
+		want := []string{
+			"Nguyễn Văn A|profile_changed|Nguyễn Văn A||photo and bio",
+			admin.Name + "|profile_changed|profile-reader||photo and bio",
+			admin.Name + "|name_changed|profile-reader|profile-reader|Nguyễn Văn A",
+			"profile-editor|profile_changed|profile-editor||photo and bio",
+			"profile-editor|name_changed|profile-editor|profile-editor|Nguyễn Văn A",
+			"profile-writer|profile_changed|profile-writer||photo and bio",
+			"profile-writer|name_changed|profile-writer|profile-writer|Nguyễn Văn A",
+		}
+		if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("change history = %q, want %q", lines, want)
+		}
+	})
 	draft := request("POST", "/admin/posts", authorToken, fmt.Sprintf(`{"title":"Draft","category_id":%d,"content_html":"<p>Notes</p>"}`, category.ID), http.StatusCreated)
 	var created struct{ Data domain.Article }
 	checkJSON(draft, &created)
