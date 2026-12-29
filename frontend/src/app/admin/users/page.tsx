@@ -5,6 +5,8 @@ import { Plus, Shield, Trash2 } from "lucide-react";
 import { useAdminStore, type AdminUser } from "@/components/admin/AdminStoreProvider";
 import { ChangeHistory } from "@/components/admin/ChangeHistory";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { getAuthorRoleLabel } from "@/lib/article-author";
+import { AuthorAvatar } from "@/components/shared/AuthorAvatar";
 
 function slugify(s: string) {
   return s
@@ -21,7 +23,6 @@ export default function AdminUsersPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [titleRole, setTitleRole] = useState("Staff Reporter");
   const [systemRole, setSystemRole] = useState<AdminUser["system_role"]>("author");
   const [bio, setBio] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -41,7 +42,7 @@ export default function AdminUsersPage() {
         slug: slugify(name),
         email: email.trim().toLowerCase(),
         password,
-        role: titleRole.trim() || "Contributor",
+        role: getAuthorRoleLabel({ system_role: systemRole }),
         system_role: systemRole,
         status: "active",
         avatar_url:
@@ -125,33 +126,20 @@ export default function AdminUsersPage() {
               />
             </label>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
-                  Newsroom Title
-                </label>
-                <input
-                  type="text"
-                  value={titleRole}
-                  onChange={(e) => setTitleRole(e.target.value)}
-                  className="h-10 w-full border border-[#d8d8d8] px-3 font-ui text-xs outline-none focus:border-[#504bdc]"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
-                  System Role
-                </label>
-                <select
-                  value={systemRole}
-                  onChange={(e) => setSystemRole(e.target.value as AdminUser["system_role"])}
-                  className="h-10 w-full border border-[#d8d8d8] bg-white px-2.5 font-ui text-xs font-bold uppercase outline-none focus:border-[#504bdc]"
-                >
-                  {isAdmin && <option value="admin">Admin</option>}
-                  {isAdmin && <option value="editor">Editor</option>}
-                  <option value="author">Author</option>
-                  <option value="reader">Reader</option>
-                </select>
-              </div>
+            <div>
+              <label className="mb-1 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
+                System Role
+              </label>
+              <select
+                value={systemRole}
+                onChange={(e) => setSystemRole(e.target.value as AdminUser["system_role"])}
+                className="h-10 w-full border border-[#d8d8d8] bg-white px-2.5 font-ui text-xs font-bold uppercase outline-none focus:border-[#504bdc]"
+              >
+                {isAdmin && <option value="admin">Admin</option>}
+                {isAdmin && <option value="editor">Editor</option>}
+                <option value="author">Author</option>
+                <option value="reader">Reader</option>
+              </select>
             </div>
 
             <div>
@@ -188,11 +176,7 @@ export default function AdminUsersPage() {
                   className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center"
                 >
                   <div className="flex items-start gap-4">
-                    <img
-                      src={u.avatar_url}
-                      alt={u.name}
-                      className="h-12 w-12 rounded-full object-cover"
-                    />
+                    <AuthorAvatar src={u.avatar_url} name={u.name} sizes="48px" className="h-12 w-12 text-lg" />
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-display text-base font-bold text-black">{u.name}</h3>
@@ -201,7 +185,7 @@ export default function AdminUsersPage() {
                         </span>
                       </div>
                       <p className="font-ui text-xs text-[#666666]">
-                        {u.role} · {u.email}
+                        {u.email}
                       </p>
                       <p className="mt-1 font-ui text-xs text-[#888888] line-clamp-1">{u.bio}</p>
                     </div>

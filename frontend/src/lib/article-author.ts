@@ -16,6 +16,6 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 // The account's role in Team & Roles, not the free-text job title in author.role.
-export function getAuthorRoleLabel(author: Author): string {
+export function getAuthorRoleLabel(author: Pick<Author, "system_role">): string {
   return ROLE_LABELS[author.system_role ?? ""] ?? "";
 }

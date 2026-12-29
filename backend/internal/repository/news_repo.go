@@ -721,7 +721,7 @@ func (r *NewsRepository) ListUsers(ctx context.Context) ([]domain.Author, error)
 func (r *NewsRepository) ListPostAuthors(ctx context.Context) ([]domain.Author, error) {
 	var list []domain.Author
 	err := r.db.SelectContext(ctx, &list, `
-		SELECT id, name, slug, newsroom_role, avatar_url, bio
+		SELECT id, name, slug, newsroom_role, avatar_url, bio, system_role
 		FROM users WHERE status = 'active' AND system_role IN ('admin', 'editor', 'author')
 		ORDER BY name, id
 	`)

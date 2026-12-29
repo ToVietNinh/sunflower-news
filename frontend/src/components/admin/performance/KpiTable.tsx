@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, CircleDashed, Clock, Trending
 import { AuthorDetails } from "./AuthorDetails";
 import type { AuthorPerformance, KpiStatus, PerformanceReport } from "./types";
 import { formatDuration, formatNumber } from "./types";
+import { getAuthorRoleLabel } from "@/lib/article-author";
 
 const STATUS: Record<KpiStatus, { label: string; icon: typeof Clock; className: string }> = {
   achieved: { label: "Achieved", icon: CheckCircle2, className: "border-emerald-200 bg-emerald-50 text-emerald-800" },
@@ -87,7 +88,7 @@ export function KpiTable({ authors, traffic, onEdit }: {
                       )}
                       <span className="min-w-0">
                         <span className="block whitespace-nowrap font-bold text-black">{author.name}</span>
-                        <span className="block text-xs text-[#666666]">{author.role}</span>
+                        <span className="block text-xs text-[#666666]">{getAuthorRoleLabel(author)}</span>
                       </span>
                     </span>
                   </th>

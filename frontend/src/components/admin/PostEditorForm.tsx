@@ -23,6 +23,7 @@ import {
   type AdminPost,
   type PostStatus,
 } from "@/components/admin/AdminStoreProvider";
+import { getAuthorRoleLabel } from "@/lib/article-author";
 
 function slugify(input: string): string {
   return input
@@ -652,7 +653,7 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
               >
                 {authors.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} ({u.role})
+                    {u.name} ({getAuthorRoleLabel(u)})
                   </option>
                 ))}
               </select>

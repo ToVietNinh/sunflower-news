@@ -10,7 +10,7 @@ interface AuthorAvatarProps {
 // Shows the first letter of the name for accounts without a photo.
 export function AuthorAvatar({ src, name, sizes, className }: AuthorAvatarProps) {
   if (src) {
-    return <ArticleImage src={src} sizes={sizes} alt={name} className={`rounded-full object-cover ${className}`} />;
+    return <ArticleImage src={src} sizes={sizes} alt={name} className={`shrink-0 rounded-full object-cover ${className}`} />;
   }
   return (
     <span
