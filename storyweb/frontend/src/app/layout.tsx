@@ -1,0 +1,98 @@
+import { SITE, SITE_COLORS } from "@/lib/site";
+import type { Metadata } from "next";
+import { connection } from "next/server";
+import { getSiteURL } from "@/lib/seo";
+import { Suspense } from "react";
+import { Figtree, Fraunces, Source_Serif_4 } from "next/font/google";
+import "./globals.css";
+import { AuthProvider } from "@/components/providers/AuthProvider";
+import { BookmarkProvider } from "@/components/providers/BookmarkProvider";
+import { SiteChrome } from "@/components/layout/SiteChrome";
+import { PageLoading } from "@/components/shared/PageLoading";
+import { GoogleAnalytics } from "@/components/shared/GoogleAnalytics";
+import { GoogleAdSense } from "@/components/shared/GoogleAdSense";
+import { getAdSensePublisherId } from "@/lib/ads";
+import { fetchActiveAds, fetchNavigation, fetchAllCategories } from "@/lib/api";
+
+const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
+const sourceSerif = Source_Serif_4({
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  variable: "--font-source-serif",
+  display: "swap",
+});
+const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree", display: "swap" });
+
+const siteMetadata: Metadata = {
+  robots: { "max-image-preview": "large" },
+  title: {
+    default: SITE.title,
+    template: `%s | ${SITE.name}`,
+  },
+  description: SITE.description,
+  openGraph: {
+    type: "website",
+    siteName: SITE.name,
+    title: SITE.title,
+    description: SITE.description,
+  },
+};
+
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  return {
+    ...siteMetadata,
+    metadataBase: getSiteURL(),
+    verification: { google: process.env.GOOGLE_SITE_VERIFICATION?.trim() || undefined },
+  };
+}
+
+async function SiteContent({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  const [categories, navigation, ads] = await Promise.all([
+    fetchAllCategories().catch(() => []),
+    fetchNavigation().catch(() => ({ articles: [], trending: [] })),
+    fetchActiveAds(),
+  ]);
+
+  const measurementId = process.env.GA_MEASUREMENT_ID?.trim();
+  return (
+    <AuthProvider>
+      {measurementId && /^G-[A-Z0-9]+$/.test(measurementId) && (
+        <GoogleAnalytics measurementId={measurementId} />
+      )}
+      <BookmarkProvider>
+        <SiteChrome
+          categories={categories}
+          allArticles={navigation.articles}
+          trending={navigation.trending}
+          anchorAd={ads.find((ad) => ad.page === "Global" && ad.slotId === "global-sticky-bottom") ?? null}
+        >
+          {children}
+        </SiteChrome>
+      </BookmarkProvider>
+    </AuthProvider>
+  );
+}
+
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  await connection();
+  const publisherId = getAdSensePublisherId();
+  return (
+    <html
+      lang="en"
+      className={`${fraunces.variable} ${sourceSerif.variable} ${figtree.variable}`}
+      style={SITE_COLORS}
+    >
+      <body className="flex min-h-screen flex-col bg-white text-black antialiased">
+        {publisherId && <GoogleAdSense publisherId={publisherId} />}
+        <Suspense fallback={<main className="flex-1"><PageLoading /></main>}>
+          <SiteContent>{children}</SiteContent>
+        </Suspense>
+      </body>
+    </html>
+  );
+}

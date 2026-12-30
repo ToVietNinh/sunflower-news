@@ -1,4 +1,4 @@
-.PHONY: up down logs mysql-up mysql-down mysql-logs mysql-cli backend-dev backend-test seed frontend-dev prod-db-tunnel prod-db-cli prod-db-backup
+.PHONY: up down logs mysql-up mysql-down mysql-logs mysql-cli backend-dev backend-test seed frontend-dev prod-db-tunnel prod-db-cli prod-db-backup story-up story-down story-logs
 
 up:
 	docker compose up -d --build
@@ -32,6 +32,16 @@ seed:
 
 frontend-dev:
 	cd wonderbuzz365/frontend && npm run dev
+
+# The second site, in storyweb/. Older Docker Compose versions keep the old containers without --force-recreate.
+story-up:
+	cd storyweb && docker compose up -d --build --force-recreate
+
+story-down:
+	cd storyweb && docker compose down
+
+story-logs:
+	cd storyweb && docker compose logs -f
 
 # Production DB helpers (pass VPS_HOST and VPS_USER; never hardcode credentials in git)
 VPS_PORT ?= 22

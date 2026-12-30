@@ -1,0 +1,280 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  Eye,
+  FileText,
+  Mail,
+  Megaphone,
+  PenSquare,
+  Star,
+  TrendingUp,
+} from "lucide-react";
+import { useAdminStore } from "@/components/admin/AdminStoreProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { formatPublishDate, formatViews } from "@/lib/api";
+
+export default function AdminDashboardPage() {
+  const { posts, categories, stats, topPosts } = useAdminStore();
+  const { user } = useAuth();
+  if (!stats) return null;
+
+  const counts = new Map(stats.category_post_counts.map((row) => [row.category_id, row.post_count]));
+  const maxCount = Math.max(1, ...counts.values());
+  const categoryBreakdown = categories.map((category) => {
+    const count = counts.get(category.id) ?? 0;
+    return { ...category, liveCount: count, pct: Math.round(count * 100 / maxCount) };
+  });
+
+  return (
+    <div className="space-y-8">
+      {/* Header Row */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="font-display text-2xl font-black tracking-tight text-black sm:text-3xl">
+            Newsroom Overview
+          </h1>
+          <p className="mt-1 font-ui text-sm text-[#666666]">
+            Monitor publishing activity, reader traffic, newsletter growth, and active ad slots.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <Link
+            href="/admin/ads"
+            className="inline-flex items-center gap-2 border border-[#d8d8d8] bg-white px-4 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-black transition-colors hover:border-black"
+          >
+            <Megaphone className="h-3.5 w-3.5 text-brand" />
+            <span>Manage Ads</span>
+          </Link>
+          <Link
+            href="/admin/posts/new"
+            className="inline-flex items-center gap-2 bg-night px-5 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-brand"
+          >
+            <PenSquare className="h-3.5 w-3.5" />
+            <span>Write Article</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="border border-[#e5e5e5] bg-white p-5">
+          <div className="flex items-center justify-between">
+            <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
+              Total Articles
+            </span>
+            <FileText className="h-4 w-4 text-brand" />
+          </div>
+          <p className="mt-3 font-display text-3xl font-black text-black">{stats.total_posts}</p>
+          <p className="mt-1.5 font-ui text-xs text-[#666666]">
+            <strong className="text-emerald-700">{stats.published_posts}</strong> live ·{" "}
+            <strong className="text-amber-700">{stats.draft_posts}</strong> draft ·{" "}
+            <strong className="text-brand">{stats.scheduled_posts}</strong> scheduled
+          </p>
+        </div>
+
+        <div className="border border-[#e5e5e5] bg-white p-5">
+          <div className="flex items-center justify-between">
+            <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
+              Total Article Views
+            </span>
+            <Eye className="h-4 w-4 text-gold" />
+          </div>
+          <p className="mt-3 font-display text-3xl font-black text-black">
+            {stats.total_views.toLocaleString()}
+          </p>
+        </div>
+
+        <div className="border border-[#e5e5e5] bg-white p-5">
+          <div className="flex items-center justify-between">
+            <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
+              Active Subscribers
+            </span>
+            <Mail className="h-4 w-4 text-brand" />
+          </div>
+          <p className="mt-3 font-display text-3xl font-black text-black">
+            {stats.active_subscribers}
+          </p>
+          <p className="mt-1.5 font-ui text-xs text-[#666666]">
+            Out of {stats.total_subscribers} total contacts
+          </p>
+        </div>
+
+        <div className="border border-[#e5e5e5] bg-white p-5">
+          <div className="flex items-center justify-between">
+            <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
+              Active Ad Slots
+            </span>
+            <Megaphone className="h-4 w-4 text-gold" />
+          </div>
+          <p className="mt-3 font-display text-3xl font-black text-black">
+            {stats.active_ad_slots}
+            <span className="text-base font-semibold text-[#999999]">/{stats.total_ad_slots}</span>
+          </p>
+          <p className="mt-1.5 font-ui text-xs text-[#666666]">
+            Across Homepage, Article &amp; Category
+          </p>
+        </div>
+      </div>
+
+      {/* Main Two-Column Grid */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        {/* Recent Articles Table */}
+        <div className="border border-[#e5e5e5] bg-white xl:col-span-8">
+          <div className="flex items-center justify-between border-b border-[#eaeaea] px-5 py-4">
+            <h2 className="font-display text-base font-black text-black">Recent Articles</h2>
+            <Link
+              href="/admin/posts"
+              className="inline-flex items-center gap-1 font-ui text-xs font-bold uppercase tracking-wider text-brand hover:text-black"
+            >
+              Manage all <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-[#eaeaea] bg-[#fafafa] font-ui text-[11px] font-bold uppercase tracking-wider text-[#777777]">
+                  <th className="px-5 py-3">Story</th>
+                  <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Views</th>
+                  <th className="px-5 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eaeaea] text-sm">
+                {posts.slice(0, 7).map((post) => (
+                  <tr key={post.id} className="hover:bg-[#fafafa]">
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={post.featured_image}
+                          alt=""
+                          className="h-10 w-14 shrink-0 object-cover bg-[#f4f4f4]"
+                        />
+                        <div className="min-w-0">
+                          <Link
+                            href={`/admin/posts/${post.id}`}
+                            className="font-display text-sm font-bold text-black hover:text-brand line-clamp-1"
+                          >
+                            {post.title}
+                          </Link>
+                          <div className="mt-0.5 flex items-center gap-2 font-ui text-[11px] text-[#777777]">
+                            <span>{post.author.name}</span>
+                            <span>·</span>
+                            <span>{formatPublishDate(post.published_at)}</span>
+                            {post.is_featured && (
+                              <span className="inline-flex items-center gap-0.5 font-bold text-gold">
+                                <Star className="h-3 w-3 fill-current" /> Hero
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 font-ui text-xs font-semibold text-brand">
+                      {post.category.name}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <StatusBadge status={post.status} />
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right font-ui text-xs font-semibold text-[#444444]">
+                      {formatViews(post.view_count)}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                      {(user?.system_role !== "author" || post.author.id === user.id) && (
+                        <Link
+                          href={`/admin/posts/${post.id}`}
+                          className="font-ui text-xs font-bold text-black underline underline-offset-4 hover:text-brand"
+                        >
+                          Edit
+                        </Link>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Right Side: Top Stories + Category Distribution */}
+        <div className="space-y-6 xl:col-span-4">
+          <div className="border border-[#e5e5e5] bg-white p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-display text-base font-black text-black">Top Performing</h2>
+              <TrendingUp className="h-4 w-4 text-gold" />
+            </div>
+            <div className="divide-y divide-[#eaeaea]">
+              {topPosts.map((story, i) => (
+                <Link
+                  key={story.id}
+                  href={`/admin/posts/${story.id}`}
+                  className="group flex items-start gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <span className="font-display text-lg font-black text-gold">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display text-xs font-bold leading-snug text-black group-hover:text-brand line-clamp-2">
+                      {story.title}
+                    </p>
+                    <p className="mt-1 font-ui text-[11px] text-[#777777]">
+                      {story.view_count.toLocaleString()} views · {story.category.name}
+                    </p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          <div className="border border-[#e5e5e5] bg-white p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="font-display text-base font-black text-black">
+                Stories by Section
+              </h2>
+              <Link
+                href="/admin/categories"
+                className="font-ui text-xs font-bold text-brand hover:text-black"
+              >
+                Edit
+              </Link>
+            </div>
+            <div className="space-y-3.5">
+              {categoryBreakdown.map((cat) => (
+                <div key={cat.id}>
+                  <div className="mb-1 flex items-center justify-between font-ui text-xs">
+                    <span className="font-semibold text-black">{cat.name}</span>
+                    <span className="font-bold text-[#666666]">{cat.liveCount}</span>
+                  </div>
+                  <div className="h-2 w-full bg-[#f0f0f0]">
+                    <div
+                      className="h-full bg-brand"
+                      style={{ width: `${cat.pct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: "published" | "draft" | "scheduled" }) {
+  const styles = {
+    published: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    draft: "bg-amber-50 text-amber-800 border-amber-200",
+    scheduled: "bg-brand/10 text-brand border-brand/25",
+  };
+  return (
+    <span
+      className={`inline-block border px-2 py-0.5 font-ui text-[11px] font-bold uppercase tracking-wider ${styles[status]}`}
+    >
+      {status}
+    </span>
+  );
+}
