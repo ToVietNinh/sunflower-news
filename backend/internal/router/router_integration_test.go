@@ -23,6 +23,7 @@ import (
 	"sunflower-news/backend/internal/performance"
 	"sunflower-news/backend/internal/repository"
 	"sunflower-news/backend/internal/router"
+	"sunflower-news/backend/internal/util"
 )
 
 func TestNewsroomWithMySQL(t *testing.T) {
@@ -141,6 +142,59 @@ func TestNewsroomWithMySQL(t *testing.T) {
 	for i := 0; i < 101; i++ {
 		createPublished(fmt.Sprintf("headline-%03d", i), general.ID, now, false)
 	}
+
+	t.Run("related stories link every published story", func(t *testing.T) {
+		alone := &domain.Category{Name: "Alone", Slug: "alone", SortOrder: 3}
+		if err := repo.CreateCategory(ctx, alone); err != nil {
+			t.Fatal(err)
+		}
+		createPublished("only-story", alone.ID, now, false)
+		add := func(title, status string) {
+			t.Helper()
+			post := &domain.Article{Title: title, Slug: util.Slugify(title), AuthorID: author.ID, CategoryID: general.ID, Status: status, PublishedAt: now.Add(-72 * time.Hour)}
+			if err := repo.CreatePost(ctx, post, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		add("Siberian tiger tracks", "published")
+		add("Siberian tiger hunting", "published")
+		add("Siberian tiger draft", "draft")
+		add("Siberian tiger scheduled", "scheduled")
+
+		var published []struct{ ID, Slug string }
+		if err := db.SelectContext(ctx, &published, `SELECT id, slug FROM posts WHERE status = 'published'`); err != nil {
+			t.Fatal(err)
+		}
+		linked := make(map[string]bool)
+		for _, post := range published {
+			var response struct {
+				Data struct{ Related []domain.Article }
+			}
+			checkJSON(request("GET", "/posts/"+post.Slug, "", "", http.StatusOK), &response)
+			seen := map[string]bool{post.Slug: true}
+			for _, story := range response.Data.Related {
+				if story.Status != "published" || seen[story.Slug] {
+					t.Fatalf("%s links to %s (%s)", post.Slug, story.Slug, story.Status)
+				}
+				seen[story.Slug], linked[story.Slug] = true, true
+			}
+			if len(response.Data.Related) != 4 {
+				t.Fatalf("%s has %d related stories", post.Slug, len(response.Data.Related))
+			}
+			if post.Slug == "siberian-tiger-tracks" && response.Data.Related[0].Slug != "siberian-tiger-hunting" {
+				t.Fatalf("the closest story to %s is %s", post.Slug, response.Data.Related[0].Slug)
+			}
+		}
+		if len(linked) != len(published) {
+			t.Fatalf("%d of %d stories are linked", len(linked), len(published))
+		}
+		if _, err := db.ExecContext(ctx, `DELETE FROM posts WHERE slug LIKE 'siberian-tiger%' OR slug = 'only-story'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, `DELETE FROM categories WHERE id = ?`, alone.ID); err != nil {
+			t.Fatal(err)
+		}
+	})
 
 	for _, slug := range []string{"about-us", "contact-us", "cookie-policy", "privacy-policy", "terms-of-service"} {
 		page := string(request("GET", "/pages/"+slug, "", "", http.StatusOK))

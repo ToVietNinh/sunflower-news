@@ -17,8 +17,8 @@ import { ArticleCard } from "@/components/shared/ArticleCard";
 import { AdCreative } from "@/components/shared/AdCreative";
 import { SectionHeader } from "@/components/home/SectionHeader";
 
-// Stories in this section are invented, so they are labelled and not marked up as news.
-const FICTION_CATEGORY = "drama-story";
+// Stories in these sections are invented, so they are labelled and not marked up as news.
+const FICTION_CATEGORIES = ["drama-story", "military-story"];
 
 export const dynamic = "force-dynamic";
 
@@ -81,7 +81,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
     ? splitArticleHtmlForAd(article.content_html)
     : [article.content_html, ""];
 
-  const isFiction = article.category.slug === FICTION_CATEGORY;
+  const isFiction = FICTION_CATEGORIES.includes(article.category.slug);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": isFiction ? "Article" : "NewsArticle",
@@ -369,20 +369,22 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
         </section>
 
         {/* ROW 3: FULL-WIDTH RELATED STORIES */}
-        <section className="border-t border-[#eaeaea] bg-[#fafafa] py-12 lg:py-16">
-          <div className="container-editorial">
-            <SectionHeader
-              title={`More from ${article.category.name}`}
-              href={`/category/${article.category.slug}`}
-              linkLabel="Explore section"
-            />
-            <div className="grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-4">
-              {related.map((rel) => (
-                <ArticleCard key={rel.id} article={rel} variant="standard" />
-              ))}
+        {related.length > 0 && (
+          <section className="border-t border-[#eaeaea] bg-[#fafafa] py-12 lg:py-16">
+            <div className="container-editorial">
+              <SectionHeader
+                title="You May Also Like"
+                href={`/category/${article.category.slug}`}
+                linkLabel="Explore section"
+              />
+              <div className="grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-4">
+                {related.map((rel) => (
+                  <ArticleCard key={rel.id} article={rel} variant="standard" />
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
       </article>
     </>
   );

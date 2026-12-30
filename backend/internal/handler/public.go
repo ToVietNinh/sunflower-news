@@ -3,6 +3,8 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -235,16 +237,10 @@ func (h *PublicHandler) GetPostBySlug(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	relatedRaw, _, _ := h.repo.ListPosts(r.Context(), repository.PostFilter{
-		Status:       "published",
-		CategorySlug: article.Category.Slug,
-		Limit:        6,
-	})
-	related := make([]domain.Article, 0, 4)
-	for _, a := range relatedRaw {
-		if a.ID != article.ID && len(related) < 4 {
-			related = append(related, a)
-		}
+	related, err := h.relatedPosts(r.Context(), article)
+	if err != nil {
+		// The article itself is still worth showing.
+		slog.Error("could not load related stories", "post_id", article.ID, "error", err)
 	}
 
 	trendingRaw, _, _ := h.repo.ListPosts(r.Context(), repository.PostFilter{
@@ -261,9 +257,25 @@ func (h *PublicHandler) GetPostBySlug(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"article":  article,
-		"related":  related,
+		"related":  nonNil(related),
 		"trending": trending,
 	})
+}
+
+const relatedPostCount = 4
+
+// relatedPosts caches only the choice of stories, so titles and view counts stay current.
+func (h *PublicHandler) relatedPosts(ctx context.Context, article *domain.Article) ([]domain.Article, error) {
+	key := fmt.Sprintf("public:related:%d", article.ID)
+	if cached, ok := h.cache.Get(key); ok {
+		return h.repo.PublishedPostsByIDs(ctx, cached.([]uint64))
+	}
+	ids, err := h.repo.RelatedPostIDs(ctx, article, relatedPostCount)
+	if err != nil {
+		return nil, err
+	}
+	h.cache.Set(key, ids, 10*time.Minute)
+	return h.repo.PublishedPostsByIDs(ctx, ids)
 }
 
 func (h *PublicHandler) RecordPostView(w http.ResponseWriter, r *http.Request) {

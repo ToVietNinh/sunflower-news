@@ -1005,6 +1005,40 @@ func (r *NewsRepository) PublishedPostsByIDs(ctx context.Context, ids []uint64) 
 	return r.articlesByIDs(ctx, ids)
 }
 
+// RelatedPostIDs picks the stories to link under an article: the most similar ones, then the
+// one before it. Following "the one before" passes through every published story, category
+// by category, and returns to the start, so each story is linked from at least one other.
+func (r *NewsRepository) RelatedPostIDs(ctx context.Context, post *domain.Article, limit int) ([]uint64, error) {
+	if limit < 1 {
+		return nil, nil
+	}
+	var previous uint64
+	err := r.db.GetContext(ctx, &previous, `
+		SELECT id FROM posts
+		WHERE status = 'published' AND id <> ?
+		ORDER BY (category_id, published_at, id) < (?, ?, ?) DESC, category_id DESC, published_at DESC, id DESC
+		LIMIT 1
+	`, post.ID, post.CategoryID, post.PublishedAt, post.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var ids []uint64
+	if err := r.db.SelectContext(ctx, &ids, `
+		SELECT id FROM posts
+		WHERE status = 'published' AND id NOT IN (?, ?)
+		ORDER BY category_id = ? DESC,
+		         MATCH(title, excerpt) AGAINST (? IN NATURAL LANGUAGE MODE) DESC,
+		         view_count DESC, id DESC
+		LIMIT ?
+	`, post.ID, previous, post.CategoryID, post.Title+" "+post.Excerpt, limit-1); err != nil {
+		return nil, err
+	}
+	return append(ids, previous), nil
+}
+
 func (r *NewsRepository) articlesByIDs(ctx context.Context, ids []uint64) ([]domain.Article, error) {
 	byID := make(map[uint64]domain.Article, len(ids))
 	for start := 0; start < len(ids); start += 100 {
