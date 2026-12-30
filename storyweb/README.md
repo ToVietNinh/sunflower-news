@@ -41,5 +41,8 @@ Set `STORYWEB_TEST_DB_DSN` to an empty MySQL database named `storyweb_test` to i
 
 ## Deployment
 
+The site runs at https://ninhdev.ap.vn from `/opt/storyweb` on the server, with `deploy/nginx.conf` in front of it. It is
+hidden from Google until the `X-Robots-Tag` line there is removed.
+
 `.github/workflows/storyweb.yml` tests and builds every change in `storyweb/`. It deploys only once `/opt/storyweb/.env`
 exists on the server.
