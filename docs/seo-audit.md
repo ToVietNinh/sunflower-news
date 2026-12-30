@@ -31,36 +31,36 @@
 
 ## Danh sách chính xác file đã sửa/thêm
 
-- `backend/internal/database/migrations/0008_article_seo.sql`
-- `backend/internal/domain/models.go`
-- `backend/internal/handler/admin.go`
-- `backend/internal/repository/news_repo.go`
-- `frontend/src/app/[slug]/page.tsx`
-- `frontend/src/app/account/password/page.tsx`
-- `frontend/src/app/author/[slug]/page.tsx`
-- `frontend/src/app/authors/page.tsx`
-- `frontend/src/app/bookmarks/layout.tsx`
-- `frontend/src/app/category/[slug]/page.tsx`
-- `frontend/src/app/forgot-password/page.tsx`
-- `frontend/src/app/globals.css`
-- `frontend/src/app/layout.tsx`
-- `frontend/src/app/login/layout.tsx`
-- `frontend/src/app/newsletter/page.tsx`
-- `frontend/src/app/p/[slug]/page.tsx`
-- `frontend/src/app/page.tsx`
-- `frontend/src/app/register/page.tsx`
-- `frontend/src/app/register/verify/page.tsx`
-- `frontend/src/app/reset-password/page.tsx`
-- `frontend/src/app/search/page.tsx`
-- `frontend/src/app/social-image/route.tsx`
-- `frontend/src/app/tag/[slug]/page.tsx`
-- `frontend/src/components/admin/AdminStoreProvider.tsx`
-- `frontend/src/components/admin/PostEditorForm.tsx`
-- `frontend/src/components/article/ArticleBodyWithLightbox.tsx`
-- `frontend/src/components/authors/AuthorsLeaderboardClient.tsx`
-- `frontend/src/components/home/TopAuthorsSection.tsx`
-- `frontend/src/lib/seo.ts`
-- `frontend/src/types/news.ts`
+- `wonderbuzz365/backend/internal/database/migrations/0008_article_seo.sql`
+- `wonderbuzz365/backend/internal/domain/models.go`
+- `wonderbuzz365/backend/internal/handler/admin.go`
+- `wonderbuzz365/backend/internal/repository/news_repo.go`
+- `wonderbuzz365/frontend/src/app/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/app/account/password/page.tsx`
+- `wonderbuzz365/frontend/src/app/author/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/app/authors/page.tsx`
+- `wonderbuzz365/frontend/src/app/bookmarks/layout.tsx`
+- `wonderbuzz365/frontend/src/app/category/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/app/forgot-password/page.tsx`
+- `wonderbuzz365/frontend/src/app/globals.css`
+- `wonderbuzz365/frontend/src/app/layout.tsx`
+- `wonderbuzz365/frontend/src/app/login/layout.tsx`
+- `wonderbuzz365/frontend/src/app/newsletter/page.tsx`
+- `wonderbuzz365/frontend/src/app/p/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/app/page.tsx`
+- `wonderbuzz365/frontend/src/app/register/page.tsx`
+- `wonderbuzz365/frontend/src/app/register/verify/page.tsx`
+- `wonderbuzz365/frontend/src/app/reset-password/page.tsx`
+- `wonderbuzz365/frontend/src/app/search/page.tsx`
+- `wonderbuzz365/frontend/src/app/social-image/route.tsx`
+- `wonderbuzz365/frontend/src/app/tag/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/components/admin/AdminStoreProvider.tsx`
+- `wonderbuzz365/frontend/src/components/admin/PostEditorForm.tsx`
+- `wonderbuzz365/frontend/src/components/article/ArticleBodyWithLightbox.tsx`
+- `wonderbuzz365/frontend/src/components/authors/AuthorsLeaderboardClient.tsx`
+- `wonderbuzz365/frontend/src/components/home/TopAuthorsSection.tsx`
+- `wonderbuzz365/frontend/src/lib/seo.ts`
+- `wonderbuzz365/frontend/src/types/news.ts`
 - `docs/seo-audit.md` (báo cáo này)
 
 ## Kiểm tra bổ sung trực tiếp trên website
@@ -86,16 +86,16 @@ Nguồn Google về noindex: https://developers.google.com/search/docs/crawling-
 
 ### File sửa thêm trong đợt bổ sung
 
-- `frontend/next.config.ts`
-- `frontend/src/app/robots.ts`
-- `frontend/src/app/page.tsx`
-- `frontend/src/app/[slug]/page.tsx`
-- `frontend/src/app/author/[slug]/page.tsx`
-- `frontend/src/app/category/[slug]/page.tsx`
-- `frontend/src/app/tag/[slug]/page.tsx`
-- `frontend/src/app/p/[slug]/page.tsx`
-- `frontend/src/lib/seo.ts`
-- `frontend/src/components/admin/PostEditorForm.tsx`
+- `wonderbuzz365/frontend/next.config.ts`
+- `wonderbuzz365/frontend/src/app/robots.ts`
+- `wonderbuzz365/frontend/src/app/page.tsx`
+- `wonderbuzz365/frontend/src/app/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/app/author/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/app/category/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/app/tag/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/app/p/[slug]/page.tsx`
+- `wonderbuzz365/frontend/src/lib/seo.ts`
+- `wonderbuzz365/frontend/src/components/admin/PostEditorForm.tsx`
 - `docs/seo-audit.md`
 
 ### Kiểm chứng bổ sung

@@ -22,16 +22,16 @@ mysql-cli:
 	docker exec -it sunflower-mysql mysql -u root -prootpassword sunflower_news
 
 backend-dev:
-	cd backend && go run ./cmd/api
+	cd wonderbuzz365/backend && go run ./cmd/api
 
 backend-test:
-	cd backend && go test -v ./...
+	cd wonderbuzz365/backend && go test -v ./...
 
 seed:
-	cd backend && go run ./cmd/seed
+	cd wonderbuzz365/backend && go run ./cmd/seed
 
 frontend-dev:
-	cd frontend && npm run dev
+	cd wonderbuzz365/frontend && npm run dev
 
 # Production DB helpers (pass VPS_HOST and VPS_USER; never hardcode credentials in git)
 VPS_PORT ?= 22

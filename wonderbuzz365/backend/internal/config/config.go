@@ -36,10 +36,10 @@ type Config struct {
 	AnalyticsTimezone   string
 }
 
-// Load reads environment variables, loading backend/.env first and falling back to ../.env (project root).
+// Load reads environment variables, loading backend/.env first and falling back to ../../.env (repository root).
 func Load() Config {
 	loadDotEnv(".env")
-	loadDotEnv("../.env")
+	loadDotEnv("../../.env")
 
 	originsRaw := getEnv("CORS_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
 	var origins []string

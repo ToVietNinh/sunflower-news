@@ -104,7 +104,7 @@ File nén sẽ được lưu tại `backups/sunflower_news_YYYYMMDD_HHMMSS.sql.g
 
 ## 6. Danh sách bảng & câu query tra cứu nhanh
 
-Schema gồm 10 bảng (định nghĩa tại [0001_init_schema.sql](../backend/internal/database/migrations/0001_init_schema.sql)):
+Schema gồm 10 bảng (định nghĩa tại [0001_init_schema.sql](../wonderbuzz365/backend/internal/database/migrations/0001_init_schema.sql)):
 
 | Bảng | Mô tả |
 | --- | --- |
