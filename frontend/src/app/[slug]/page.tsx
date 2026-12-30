@@ -82,6 +82,7 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
     : [article.content_html, ""];
 
   const isFiction = FICTION_CATEGORIES.includes(article.category.slug);
+  const nextStory = isFiction ? related[0] : undefined;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": isFiction ? "Article" : "NewsArticle",
@@ -265,6 +266,18 @@ export default async function ArticleDetailPage({ params }: ArticlePageProps) {
                 )}
 
                 {secondHalfHtml && <ArticleBodyWithLightbox html={secondHalfHtml} />}
+
+                {nextStory && (
+                  <p className="mt-8 border-t border-[#eaeaea] pt-6 font-serif text-lg leading-[1.7] text-black">
+                    <strong>Read next:</strong>{" "}
+                    <Link
+                      href={`/${nextStory.slug}`}
+                      className="font-semibold text-[#504bdc] underline underline-offset-4 hover:text-black"
+                    >
+                      {nextStory.title}
+                    </Link>
+                  </p>
+                )}
 
                 {afterContentAd && (
                   <div className="mt-8 border-y border-[#eaeaea] bg-[#fafafa] px-4 py-6">
