@@ -16,8 +16,9 @@ type PageMeta struct {
 }
 
 type apiError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code           string `json:"code"`
+	Message        string `json:"message"`
+	ExistingPostID uint64 `json:"existing_post_id,omitempty"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
@@ -36,11 +37,13 @@ func writeJSONWithMeta(w http.ResponseWriter, status int, data any, meta PageMet
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeAPIError(w, status, apiError{Code: code, Message: message})
+}
+
+func writeAPIError(w http.ResponseWriter, status int, err apiError) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"error": apiError{Code: code, Message: message},
-	})
+	_ = json.NewEncoder(w).Encode(map[string]apiError{"error": err})
 }
 
 func decodeJSON(r *http.Request, dst any) error {

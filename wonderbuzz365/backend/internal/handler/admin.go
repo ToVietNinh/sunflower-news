@@ -149,6 +149,23 @@ func postPublishTime(w http.ResponseWriter, raw, status string, current time.Tim
 	return suppliedTime, true
 }
 
+func (h *AdminHandler) postSaveError(w http.ResponseWriter, r *http.Request, slug, code string, err error) {
+	if !repository.IsPostSlugConflict(err) {
+		writeError(w, http.StatusBadRequest, code, err.Error())
+		return
+	}
+	conflict := apiError{
+		Code:    "POST_SLUG_TAKEN",
+		Message: "Another article already uses this URL. Choose a different URL slug or edit the existing article.",
+	}
+	// The failed transaction has rolled back. Only link to a post this user can edit.
+	owner := authorScope(r)
+	if post, lookupErr := h.repo.GetPostBySlug(r.Context(), slug); lookupErr == nil && (owner == 0 || post.AuthorID == owner) {
+		conflict.ExistingPostID = post.ID
+	}
+	writeAPIError(w, http.StatusConflict, conflict)
+}
+
 func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	var body postUpsertPayload
 	if err := decodeJSON(r, &body); err != nil {
@@ -203,7 +220,7 @@ func (h *AdminHandler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.repo.CreatePost(r.Context(), art, body.Tags); err != nil {
-		writeError(w, http.StatusBadRequest, "CREATE_FAILED", err.Error())
+		h.postSaveError(w, r, art.Slug, "CREATE_FAILED", err)
 		return
 	}
 	h.cache.Clear()
@@ -299,7 +316,7 @@ func (h *AdminHandler) UpdatePost(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "FORBIDDEN", errAuthorEdit)
 			return
 		}
-		writeError(w, http.StatusBadRequest, "UPDATE_FAILED", err.Error())
+		h.postSaveError(w, r, existing.Slug, "UPDATE_FAILED", err)
 		return
 	}
 	h.cache.Clear()

@@ -13,7 +13,7 @@ export class ApiError extends Error {
   status: number;
   code: string;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, readonly existingPostId?: number) {
     super(message);
     this.status = status;
     this.code = code;
@@ -53,6 +53,7 @@ export interface ApiEnvelope<T> {
   error?: {
     code: string;
     message: string;
+    existing_post_id?: number;
   };
 }
 
@@ -84,7 +85,8 @@ export async function clientApiFetch<T>(
     throw new ApiError(
       res.status,
       payload.error?.code || "REQUEST_FAILED",
-      payload.error?.message || `Request failed with status ${res.status}`
+      payload.error?.message || `Request failed with status ${res.status}`,
+      payload.error?.existing_post_id
     );
   }
   return payload;

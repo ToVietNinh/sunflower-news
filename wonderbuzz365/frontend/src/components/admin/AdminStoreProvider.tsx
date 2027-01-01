@@ -88,7 +88,7 @@ interface AdminContextValue extends AdminState {
   apiConnected: boolean;
   dataReady: boolean;
   refreshAll: () => Promise<void>;
-  savePost: (post: Omit<AdminPost, "id"> & { id?: number }) => Promise<AdminPost | null>;
+  savePost: (post: Omit<AdminPost, "id"> & { id?: number }, onSlugConflict?: (err: ApiError) => void) => Promise<AdminPost | null>;
   deletePost: (id: number) => Promise<boolean>;
   updatePostQuick: (post: AdminPost, patch: Partial<AdminPost>) => Promise<AdminPost | null>;
   saveCategory: (cat: Omit<Category, "id" | "post_count"> & { id?: number }) => Promise<void>;
@@ -203,7 +203,7 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
   );
 
   const savePost = useCallback(
-    async (input: Omit<AdminPost, "id"> & { id?: number }): Promise<AdminPost | null> => {
+    async (input: Omit<AdminPost, "id"> & { id?: number }, onSlugConflict?: (err: ApiError) => void): Promise<AdminPost | null> => {
       const payload = {
         title: input.title,
         seoTitle: input.seoTitle,
@@ -246,7 +246,11 @@ function AdminSessionStore({ children }: { children: React.ReactNode }) {
         void refreshAll();
         return saved;
       } catch (err) {
-        handleApiError(err, "Failed to save article");
+        if (err instanceof ApiError && err.code === "POST_SLUG_TAKEN" && onSlugConflict) {
+          onSlugConflict(err);
+        } else {
+          handleApiError(err, "Failed to save article");
+        }
         return null;
       }
     },

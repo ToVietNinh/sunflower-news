@@ -86,6 +86,10 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
   const [title, setTitle] = useState(initialPost?.title ?? "");
   const [slug, setSlug] = useState(initialPost?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(Boolean(initialPost));
+  const slugInput = React.useRef<HTMLInputElement>(null);
+  const [slugConflict, setSlugConflict] = useState<{ slug: string; postId?: number } | null>(null);
+  const finalSlug = slug.trim() || slugify(title);
+  const conflict = slugConflict?.slug === finalSlug ? slugConflict : null;
   const [excerpt, setExcerpt] = useState(initialPost?.excerpt ?? "");
   const [contentHtml, setContentHtml] = useState(initialPost?.content_html ?? "");
   const [status, setStatus] = useState<PostStatus>(initialPost?.status ?? "draft");
@@ -143,7 +147,6 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
       setError("Enter an HTTP or HTTPS address for the featured image, or upload an image.");
       return;
     }
-    const finalSlug = slug.trim() || slugify(title);
     const chosenCat = categories.find((c) => c.id === categoryId) ?? categories[0];
     const chosenAuthor = authors.find((author) => author.id === authorId);
     const date = new Date(publishedAt);
@@ -191,11 +194,15 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
       category: chosenCat,
       tags: parsedTags,
       status,
+    }, (err) => {
+      setSlugConflict({ slug: finalSlug, postId: err.existingPostId });
+      slugInput.current?.focus();
     });
-    setSaving(false);
 
     if (saved) {
       router.push("/admin/posts");
+    } else {
+      setSaving(false);
     }
   };
 
@@ -468,14 +475,18 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
             </div>
 
             <div>
-              <label className="mb-1.5 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
+              <label htmlFor="post-slug" className="mb-1.5 block font-ui text-xs font-bold uppercase tracking-wider text-[#666666]">
                 URL Slug
               </label>
               <div className="flex items-center border border-[#d8d8d8] bg-[#fafafa] focus-within:border-[#504bdc]">
                 <span className="px-3 font-mono text-xs text-[#888888]">
-                  sunflowernews.com/
+                  wonderbuzz365.com/
                 </span>
                 <input
+                  ref={slugInput}
+                  id="post-slug"
+                  aria-invalid={Boolean(conflict)}
+                  aria-describedby={conflict ? "slug-conflict" : undefined}
                   type="text"
                   value={slug}
                   onChange={(e) => {
@@ -486,6 +497,17 @@ export function PostEditorForm({ initialPost }: PostEditorFormProps) {
                   className="h-10 flex-1 bg-white px-3 font-mono text-xs text-black outline-none"
                 />
               </div>
+              {conflict && (
+                <div id="slug-conflict" role="alert" className="mt-2 text-sm text-red-700">
+                  This URL is already in use. Your changes haven’t been saved.{" "}
+                  {conflict.postId && (
+                    <Link href={`/admin/posts/${conflict.postId}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+                      Open the existing article in a new tab
+                    </Link>
+                  )}
+                  <p>For a different article, change the URL slug above and save again.</p>
+                </div>
+              )}
             </div>
 
             <div>

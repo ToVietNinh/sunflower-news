@@ -714,6 +714,42 @@ func TestNewsroomWithMySQL(t *testing.T) {
 	}
 	request("GET", "/admin/users", adminToken, "", http.StatusForbidden)
 
+	t.Run("duplicate post slugs preserve both articles", func(t *testing.T) {
+		_, token := createUser("letter-writer", "author")
+		_, other := createUser("other-letter-writer", "author")
+		body := fmt.Sprintf(`{"title":"The Letter Ethan Dropped","category_id":%d}`, category.ID)
+		var original, second struct{ Data domain.Article }
+		checkJSON(request("POST", "/admin/posts", token, body, http.StatusCreated), &original)
+		secondBody := fmt.Sprintf(`{"title":"Another letter","category_id":%d,"slug":"the-letter-ethan-dropped-2"}`, category.ID)
+		checkJSON(request("POST", "/admin/posts", token, secondBody, http.StatusCreated), &second)
+		path := fmt.Sprintf("/admin/posts/%d", second.Data.ID)
+		conflict := func(method, path, caller, payload string, wantID uint64) {
+			t.Helper()
+			raw := request(method, path, caller, payload, http.StatusConflict)
+			var response struct {
+				Error struct {
+					Code           string
+					ExistingPostID uint64 `json:"existing_post_id"`
+				}
+			}
+			checkJSON(raw, &response)
+			if response.Error.Code != "POST_SLUG_TAKEN" || response.Error.ExistingPostID != wantID ||
+				strings.Contains(raw, "uq_posts_slug") || strings.Contains(raw, "Duplicate entry") {
+				t.Fatalf("unexpected slug conflict: %s", raw)
+			}
+		}
+		conflict("POST", "/admin/posts", token, body, original.Data.ID)
+		conflict("POST", "/admin/posts", other, body, 0)
+		conflict("PUT", path, token, `{"slug":"The Letter Ethan Dropped!","title":"Should roll back"}`, original.Data.ID)
+		for _, want := range []domain.Article{original.Data, second.Data} {
+			got, err := repo.GetPostByID(ctx, want.ID)
+			if err != nil || got.Title != want.Title || got.Slug != want.Slug {
+				t.Fatalf("article %d changed after conflict: %v", want.ID, err)
+			}
+		}
+		request("PUT", path, token, secondBody, http.StatusOK)
+	})
+
 	t.Run("password changes require verification and revoke old sessions", func(t *testing.T) {
 		request("PUT", "/auth/password", "", `{}`, http.StatusUnauthorized)
 		for _, role := range []string{"admin", "editor", "author", "reader"} {

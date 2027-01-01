@@ -31,6 +31,13 @@ func isMySQLDuplicateErr(err error) (*mysql.MySQLError, bool) {
 	return nil, false
 }
 
+// Rely on the unique index at write time so concurrent saves cannot both claim the URL.
+func IsPostSlugConflict(err error) bool {
+	me, ok := isMySQLDuplicateErr(err)
+	return ok && (strings.HasSuffix(me.Message, "'posts.uq_posts_slug'") ||
+		strings.HasSuffix(me.Message, "'uq_posts_slug'"))
+}
+
 type PostFilter struct {
 	Summary      bool   // Omit body HTML for navigation summaries.
 	Status       string // "published", "draft", "scheduled", or "" for all
