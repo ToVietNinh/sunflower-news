@@ -3,9 +3,7 @@ import type {
   NavigationArticle,
   AdPlacement,
   ArticleDetailData,
-  Author,
   Category,
-  CategoryPageData,
   HomePageData,
   StaticPage,
   TopAuthorStats,
@@ -62,11 +60,6 @@ export const fetchHomeData = cache(async (): Promise<HomePageData> => {
   return res.data;
 });
 
-export async function fetchCategoryPageData(slug: string): Promise<CategoryPageData | null> {
-  const res = await serverApiGet<CategoryPageData>(`/api/v1/categories/${encodeURIComponent(slug)}?limit=50`);
-  return res?.data ?? null;
-}
-
 export async function fetchArticleDetail(slug: string): Promise<ArticleDetailData | null> {
   const res = await serverApiGet<ArticleDetailData>(`/api/v1/posts/${encodeURIComponent(slug)}`);
   return res?.data ?? null;
@@ -74,24 +67,6 @@ export async function fetchArticleDetail(slug: string): Promise<ArticleDetailDat
 
 export async function fetchTopAuthors(): Promise<TopAuthorStats[]> {
   return (await serverApiGet<TopAuthorStats[]>("/api/v1/authors?sort=favorites"))?.data ?? [];
-}
-
-export async function fetchAuthorPageData(
-  slug: string
-): Promise<{ author: Author; articles: Article[]; stats: TopAuthorStats | null } | null> {
-  const res = await serverApiGet<{
-    author: Author;
-    articles: Article[];
-    stats: TopAuthorStats | null;
-  }>(`/api/v1/authors/${encodeURIComponent(slug)}`);
-  return res?.data ?? null;
-}
-
-export async function fetchTagPageData(slug: string) {
-  const res = await serverApiGet<{ tag: { id: number; name: string; slug: string }; articles: Article[] }>(
-    `/api/v1/tags/${encodeURIComponent(slug)}`
-  );
-  return res?.data ?? null;
 }
 
 export async function fetchStaticPage(slug: string): Promise<StaticPage | null> {

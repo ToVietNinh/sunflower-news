@@ -13,7 +13,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { data, meta } = await fetchSitemapPage(page);
     if (page > Math.max(1, meta.total_pages)) return new Response("Not found", { status: 404 });
     const paths = page === 1 ? ["/", "/authors", "/newsletter", ...data] : data;
-    return sitemapXML("urlset", paths.map((path) => new URL(path, site).href));
+    return sitemapXML("urlset", paths.map((path) => ({
+      loc: new URL(path, site).href,
+      lastmod: meta.lastmod?.[path],
+    })));
   } catch {
     return sitemapUnavailable();
   }

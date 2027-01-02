@@ -2,33 +2,25 @@ import { pageMetadata } from "@/lib/seo";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { archivePath, loadTag, type ArchiveProps } from "@/lib/archive";
+import { ArchivePagination } from "@/components/shared/ArchivePagination";
 import { ChevronRight } from "lucide-react";
-import { fetchTagPageData } from "@/lib/api";
 import { ArticleCard } from "@/components/shared/ArticleCard";
 
 export const dynamic = "force-dynamic";
 
-interface TagPageProps {
-  params: Promise<{ slug: string }>;
-}
-
-export async function generateMetadata({ params }: TagPageProps): Promise<Metadata> {
-  const { slug } = await params;
-  const data = await fetchTagPageData(slug);
-  if (!data) notFound();
+export async function generateMetadata(props: ArchiveProps): Promise<Metadata> {
+  const data = await loadTag(props);
   return pageMetadata({
-    title: `#${data.tag.name}`,
+    title: data.page === 1 ? `#${data.tag.name}` : `#${data.tag.name} – Page ${data.page}`,
     description: `Read the latest stories about ${data.tag.name} on WonderBuzz365, from everyday life stories to articles that share useful knowledge.`,
-    path: `/tag/${encodeURIComponent(slug)}`,
+    path: archivePath(`/tag/${encodeURIComponent(data.tag.slug)}`, data.page),
     image: data.articles[0]?.featured_image,
   });
 }
 
-export default async function TagPage({ params }: TagPageProps) {
-  const { slug } = await params;
-  const data = await fetchTagPageData(slug);
-  if (!data) notFound();
+export default async function TagPage(props: ArchiveProps) {
+  const data = await loadTag(props);
 
   return (
     <div className="bg-white">
@@ -46,7 +38,7 @@ export default async function TagPage({ params }: TagPageProps) {
             {data.tag.name}
           </h1>
           <p className="mt-2 font-ui text-sm text-[#777777]">
-            {data.articles.length} {data.articles.length === 1 ? "story" : "stories"} filed under
+            {data.total} {data.total === 1 ? "story" : "stories"} filed under
             this topic
           </p>
         </div>
@@ -59,6 +51,7 @@ export default async function TagPage({ params }: TagPageProps) {
               <ArticleCard key={art.id} article={art} variant="standard" showExcerpt />
             ))}
           </div>
+          <ArchivePagination base={`/tag/${encodeURIComponent(data.tag.slug)}`} page={data.page} pages={data.pages} />
         </div>
       </section>
     </div>

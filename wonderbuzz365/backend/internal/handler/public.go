@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -237,6 +238,13 @@ func (h *PublicHandler) GetPostBySlug(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Hide a pasted copy of the headline only in the public response. The
+	// sanitizer has already converted body h1 elements to h2.
+	headline := "<h2>" + html.EscapeString(strings.TrimSpace(article.Title)) + "</h2>"
+	if body, repeated := strings.CutPrefix(strings.TrimSpace(article.ContentHTML), headline); repeated {
+		article.ContentHTML = strings.TrimSpace(body)
+	}
+
 	related, err := h.relatedPosts(r.Context(), article)
 	if err != nil {
 		// The article itself is still worth showing.
@@ -328,6 +336,7 @@ func (h *PublicHandler) GetCategoryBySlug(w http.ResponseWriter, r *http.Request
 		CategorySlug: slug,
 		Page:         page,
 		Limit:        limit,
+		Summary:      r.URL.Query().Get("summary") == "true",
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load category posts")
@@ -397,6 +406,8 @@ func (h *PublicHandler) topAuthors(ctx context.Context, sortBy string) ([]domain
 
 func (h *PublicHandler) GetAuthorBySlug(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
+	page := queryInt(r, "page", 1)
+	limit := queryInt(r, "limit", 50)
 	author, err := h.repo.GetUserBySlug(r.Context(), slug)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
@@ -409,7 +420,9 @@ func (h *PublicHandler) GetAuthorBySlug(w http.ResponseWriter, r *http.Request) 
 	posts, total, err := h.repo.ListPosts(r.Context(), repository.PostFilter{
 		Status:     "published",
 		AuthorSlug: slug,
-		Limit:      50,
+		Page:       page,
+		Limit:      limit,
+		Summary:    r.URL.Query().Get("summary") == "true",
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load author articles")
@@ -427,16 +440,18 @@ func (h *PublicHandler) GetAuthorBySlug(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSONWithMeta(w, http.StatusOK, map[string]any{
 		"author":   author,
 		"stats":    stats,
 		"articles": nonNil(posts),
 		"total":    total,
-	})
+	}, makeMeta(page, limit, total))
 }
 
 func (h *PublicHandler) GetTagBySlug(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
+	page := queryInt(r, "page", 1)
+	limit := queryInt(r, "limit", 50)
 	tag, err := h.repo.GetTagBySlug(r.Context(), slug)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
@@ -449,17 +464,19 @@ func (h *PublicHandler) GetTagBySlug(w http.ResponseWriter, r *http.Request) {
 	posts, total, err := h.repo.ListPosts(r.Context(), repository.PostFilter{
 		Status:  "published",
 		TagSlug: slug,
-		Limit:   50,
+		Page:    page,
+		Limit:   limit,
+		Summary: r.URL.Query().Get("summary") == "true",
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load topic articles")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSONWithMeta(w, http.StatusOK, map[string]any{
 		"tag":      tag,
 		"articles": nonNil(posts),
 		"total":    total,
-	})
+	}, makeMeta(page, limit, total))
 }
 
 func (h *PublicHandler) GetStaticPage(w http.ResponseWriter, r *http.Request) {

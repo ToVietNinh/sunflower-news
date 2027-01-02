@@ -4,36 +4,27 @@ import { AuthorAvatar } from "@/components/shared/AuthorAvatar";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { archivePath, loadAuthor, type ArchiveProps } from "@/lib/archive";
+import { ArchivePagination } from "@/components/shared/ArchivePagination";
 import { Award, ChevronRight, Eye, FileText, Heart } from "lucide-react";
-import { fetchAuthorPageData, formatViews } from "@/lib/api";
+import { formatViews } from "@/lib/api";
 import { ArticleCard } from "@/components/shared/ArticleCard";
 
 export const dynamic = "force-dynamic";
 
-interface AuthorPageProps {
-  params: Promise<{ slug: string }>;
-}
-
-export async function generateMetadata({ params }: AuthorPageProps): Promise<Metadata> {
-  const { slug } = await params;
-  const data = await fetchAuthorPageData(slug);
-  if (!data) notFound();
+export async function generateMetadata(props: ArchiveProps): Promise<Metadata> {
+  const data = await loadAuthor(props);
   const authorName = data.author.name;
   return pageMetadata({
-    title: authorName,
+    title: data.page === 1 ? authorName : `${authorName} – Page ${data.page}`,
     description: data.author.bio || `Read the latest articles by ${authorName} on WonderBuzz365. Browse their everyday life stories and knowledge articles, and explore more from this author.`,
-    path: `/author/${encodeURIComponent(slug)}`,
+    path: archivePath(`/author/${encodeURIComponent(data.author.slug)}`, data.page),
     image: data.author.avatar_url,
   });
 }
 
-export default async function AuthorPage({ params }: AuthorPageProps) {
-  const { slug } = await params;
-  const data = await fetchAuthorPageData(slug);
-  if (!data) notFound();
-
-  const { author, articles, stats } = data;
+export default async function AuthorPage(props: ArchiveProps) {
+  const { author, articles, stats, total, page, pages } = await loadAuthor(props);
   const authorName = author.name;
 
   return (
@@ -97,13 +88,14 @@ export default async function AuthorPage({ params }: AuthorPageProps) {
       <section className="py-12 lg:py-16">
         <div className="container-editorial">
           <h2 className="mb-8 border-b border-[#eaeaea] pb-3 font-display text-xl font-black text-black">
-            Stories by {authorName} ({articles.length})
+            Stories by {authorName} ({total})
           </h2>
           <div className="grid grid-cols-1 gap-x-7 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
             {articles.map((art) => (
               <ArticleCard key={art.id} article={art} variant="standard" showExcerpt />
             ))}
           </div>
+          <ArchivePagination base={`/author/${encodeURIComponent(author.slug)}`} page={page} pages={pages} />
         </div>
       </section>
     </div>

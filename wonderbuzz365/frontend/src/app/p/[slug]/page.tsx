@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: StaticPageProps): Promise<Met
   return pageMetadata({
     title: page.title,
     description: page.subtitle + " " + page.content_html,
-    path: `/p/${encodeURIComponent(slug)}`,
+    path: `/p/${encodeURIComponent(page.slug)}`,
     image: undefined,
   });
 }

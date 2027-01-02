@@ -2,39 +2,30 @@ import { pageMetadata } from "@/lib/seo";
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { archivePath, loadCategory, type ArchiveProps } from "@/lib/archive";
+import { ArchivePagination } from "@/components/shared/ArchivePagination";
 import { ChevronRight } from "lucide-react";
-import { fetchCategoryPageData, fetchPageAds } from "@/lib/api";
+import { fetchPageAds } from "@/lib/api";
 import { ArticleCard } from "@/components/shared/ArticleCard";
 import { AdCreative } from "@/components/shared/AdCreative";
 
 export const dynamic = "force-dynamic";
 
-interface CategoryPageProps {
-  params: Promise<{ slug: string }>;
-}
-
-export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
-  const { slug } = await params;
-  const data = await fetchCategoryPageData(slug);
-  if (!data) notFound();
+export async function generateMetadata(props: ArchiveProps): Promise<Metadata> {
+  const { category, articles, page } = await loadCategory(props);
   return pageMetadata({
-    title: data.category.name,
-    description: data.category.description,
-    path: `/category/${encodeURIComponent(slug)}`,
-    image: data.featured[0]?.featured_image,
+    title: page === 1 ? category.name : `${category.name} – Page ${page}`,
+    description: category.description,
+    path: archivePath(`/category/${encodeURIComponent(category.slug)}`, page),
+    image: articles[0]?.featured_image,
   });
 }
 
-export default async function CategoryPage({ params }: CategoryPageProps) {
-  const { slug } = await params;
-  const [data, ads] = await Promise.all([fetchCategoryPageData(slug), fetchPageAds("Category")]);
-
-  if (!data) {
-    notFound();
-  }
-
-  const { category, sibling_categories, featured, articles } = data;
+export default async function CategoryPage(props: ArchiveProps) {
+  const [data, ads] = await Promise.all([loadCategory(props), fetchPageAds("Category")]);
+  const { category, sibling_categories, page, pages, total } = data;
+  const featured = page === 1 && data.articles.length > 3 ? data.featured : [];
+  const articles = data.articles.slice(featured.length);
   const isVideoSection = category.slug === "videos";
   const topAd = ads.find((ad) => ad.slotId === "category-top-leaderboard");
   const sidebarTopAd = ads.find((ad) => ad.slotId === "category-sidebar-top");
@@ -134,10 +125,10 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         <div className="container-editorial">
           <div className="mb-8 flex items-center justify-between border-b border-[#eaeaea] pb-3">
             <h2 className="font-display text-xl font-black text-black">
-              All Stories in {category.name}
+              {featured.length ? "More Stories" : "Stories"} in {category.name}
             </h2>
             <span className="font-ui text-xs font-semibold text-[#777777]">
-              {articles.length} published stories
+              {total} published {total === 1 ? "story" : "stories"}
             </span>
           </div>
 
@@ -159,6 +150,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
               </aside>
             )}
           </div>
+          <ArchivePagination base={`/category/${encodeURIComponent(category.slug)}`} page={page} pages={pages} />
         </div>
       </section>
     </div>

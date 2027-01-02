@@ -9,10 +9,11 @@ import (
 )
 
 type PageMeta struct {
-	Page       int `json:"page"`
-	Limit      int `json:"limit"`
-	Total      int `json:"total"`
-	TotalPages int `json:"total_pages"`
+	Page       int               `json:"page"`
+	Limit      int               `json:"limit"`
+	Total      int               `json:"total"`
+	TotalPages int               `json:"total_pages"`
+	LastMod    map[string]string `json:"lastmod,omitempty"`
 }
 
 type apiError struct {

@@ -44,6 +44,10 @@ func appendEditorialNode(parent, node *html.Node) {
 		"pre", "q", "s", "section", "small", "span", "strong", "sub", "summary", "sup",
 		"table", "tbody", "td", "th", "thead", "tfoot", "tr", "u", "ul":
 		clean := &html.Node{Type: html.ElementNode, DataAtom: node.DataAtom, Data: node.Data}
+		// The article and static page templates already render the page title as h1.
+		if clean.DataAtom == atom.H1 {
+			clean.Data, clean.DataAtom = "h2", atom.H2
+		}
 		for _, attr := range node.Attr {
 			if attr.Namespace != "" {
 				continue
