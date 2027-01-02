@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ExternalLink,
-  PenSquare,
   Play,
   Search,
   Star,
@@ -84,20 +83,11 @@ export default function AdminPostsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="font-display text-2xl font-black text-black sm:text-3xl">Articles</h1>
-          <p className="mt-1 font-ui text-sm text-[#666666]">
-            Create, edit, schedule, and pin stories across all editorial sections.
-          </p>
-        </div>
-        <Link
-          href="/admin/posts/new"
-          className="inline-flex items-center gap-2 bg-brand px-5 py-2.5 font-ui text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-night"
-        >
-          <PenSquare className="h-4 w-4" />
-          <span>New Article</span>
-        </Link>
+      <div>
+        <h1 className="font-display text-2xl font-black text-night sm:text-3xl">Stories</h1>
+        <p className="mt-1 font-ui text-sm text-[#666666]">
+          Create, edit, schedule, and pin stories across all editorial sections.
+        </p>
       </div>
 
       {/* Filters Bar */}

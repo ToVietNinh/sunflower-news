@@ -8,7 +8,6 @@ import {
   FileText,
   Mail,
   Megaphone,
-  PenSquare,
   Star,
   TrendingUp,
 } from "lucide-react";
@@ -30,32 +29,13 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="space-y-8">
-      {/* Header Row */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="font-display text-2xl font-black tracking-tight text-black sm:text-3xl">
-            Newsroom Overview
-          </h1>
-          <p className="mt-1 font-ui text-sm text-[#666666]">
-            Monitor publishing activity, reader traffic, newsletter growth, and active ad slots.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2.5">
-          <Link
-            href="/admin/ads"
-            className="inline-flex items-center gap-2 border border-[#d8d8d8] bg-white px-4 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-black transition-colors hover:border-black"
-          >
-            <Megaphone className="h-3.5 w-3.5 text-brand" />
-            <span>Manage Ads</span>
-          </Link>
-          <Link
-            href="/admin/posts/new"
-            className="inline-flex items-center gap-2 bg-night px-5 py-2.5 font-ui text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-brand"
-          >
-            <PenSquare className="h-3.5 w-3.5" />
-            <span>Write Article</span>
-          </Link>
-        </div>
+      <div>
+        <h1 className="font-display text-2xl font-black tracking-tight text-night sm:text-3xl">
+          Publishing overview
+        </h1>
+        <p className="mt-1 font-ui text-sm text-[#666666]">
+          Track your stories, readership and newsletter growth.
+        </p>
       </div>
 
       {/* KPI Cards */}
@@ -63,7 +43,7 @@ export default function AdminDashboardPage() {
         <div className="border border-[#e5e5e5] bg-white p-5">
           <div className="flex items-center justify-between">
             <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
-              Total Articles
+              Total Stories
             </span>
             <FileText className="h-4 w-4 text-brand" />
           </div>
@@ -78,7 +58,7 @@ export default function AdminDashboardPage() {
         <div className="border border-[#e5e5e5] bg-white p-5">
           <div className="flex items-center justify-between">
             <span className="font-ui text-xs font-bold uppercase tracking-wider text-[#777777]">
-              Total Article Views
+              Total Story Views
             </span>
             <Eye className="h-4 w-4 text-gold" />
           </div>
@@ -124,7 +104,7 @@ export default function AdminDashboardPage() {
         {/* Recent Articles Table */}
         <div className="border border-[#e5e5e5] bg-white xl:col-span-8">
           <div className="flex items-center justify-between border-b border-[#eaeaea] px-5 py-4">
-            <h2 className="font-display text-base font-black text-black">Recent Articles</h2>
+            <h2 className="font-display text-base font-black text-black">Recent Stories</h2>
             <Link
               href="/admin/posts"
               className="inline-flex items-center gap-1 font-ui text-xs font-bold uppercase tracking-wider text-brand hover:text-black"
